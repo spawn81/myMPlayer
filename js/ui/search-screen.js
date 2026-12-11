@@ -135,6 +135,7 @@ function mount(outlet, ctx) {
   const hint = el('p', { class: 'hint', attrs: { id: `${searchId}-hint` } });
   const banner = el('p', { class: 'banner', attrs: { role: 'status', hidden: true } });
 
+  // aria-labelledby si imposta in selectKind(), chiamato una volta al primo disegno e a ogni cambio di scheda.
   const panel = el('div', { class: 'results', attrs: { id: panelId, role: 'tabpanel' } });
   const mainTabs = createTabs({
     label: 'Tipo di ricerca',

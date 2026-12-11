@@ -41,9 +41,9 @@ export function createMiniPlayer(controls) {
   play.addEventListener('click', controls.togglePlay);
   next.addEventListener('click', controls.next);
   back.textContent = `−${SEEK_BACK_SECONDS} s`;
-  back.setAttribute('aria-label', `Indietro di ${SEEK_BACK_SECONDS} secondi`);
+  back.setAttribute('aria-label', `−${SEEK_BACK_SECONDS} secondi`);
   forward.textContent = `+${SEEK_FORWARD_SECONDS} s`;
-  forward.setAttribute('aria-label', `Avanti di ${SEEK_FORWARD_SECONDS} secondi`);
+  forward.setAttribute('aria-label', `+${SEEK_FORWARD_SECONDS} secondi`);
   back.addEventListener('click', () => controls.skip(-SEEK_BACK_SECONDS));
   forward.addEventListener('click', () => controls.skip(SEEK_FORWARD_SECONDS));
   rateButton.addEventListener('click', controls.cycleRate);

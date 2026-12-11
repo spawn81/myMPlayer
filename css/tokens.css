@@ -65,10 +65,9 @@
   --video-h: max(56.25vw, var(--video-min-h));
   --mini-h-music: 100px;
   --mini-h-podcast: 152px;
-  --mini-h-land: 120px;
   --nav-h: 60px;
   --target: 48px;
-  --land-video-w: max(356px, min(46vw, calc((100dvh - var(--mini-h-land) - var(--safe-top) - var(--safe-bottom)) * 16 / 9)));
+  --land-video-w: max(356px, min(46vw, calc((100dvh - var(--nav-h) - var(--safe-top) - var(--safe-bottom)) * 16 / 9)));
 
   /* Movimento */
   --dur-fast: 120ms;

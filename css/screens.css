@@ -62,6 +62,10 @@ body {
   gap: var(--space-5);
 }
 
+.stage:has(.toast) .screen {
+  padding-bottom: calc(var(--space-6) + 5rem);
+  scroll-padding-bottom: 6rem;
+}
 .screen:focus {
   outline: none;
 }
@@ -122,8 +126,8 @@ body {
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "player stage"
-      "mini stage"
-      ". nav";
+      "nav stage"
+      ". mini";
   }
   .player {
     grid-area: player;
@@ -132,23 +136,26 @@ body {
   .stage {
     grid-area: stage;
   }
-  .mini {
-    grid-area: mini;
-    align-self: start;
-    min-height: var(--mini-h-land);
-  }
   .nav {
     grid-area: nav;
+    align-self: start;
+    padding-inline: var(--safe-left) 0;
+  }
+  .mini,
+  .mini--podcast {
+    grid-area: mini;
+    align-self: end;
+    min-height: 0;
   }
   .mini__cover {
     display: none;
   }
   .mini__top {
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
   }
   .mini__info {
-    flex-basis: 100%;
+    flex: 1 1 0;
   }
   .screen {
     padding-right: max(var(--space-3), var(--safe-right));

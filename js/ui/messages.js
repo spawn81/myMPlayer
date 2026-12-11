@@ -10,7 +10,6 @@ export const MESSAGES = Object.freeze({
   unplayable: 'Video non incorporabile, salto al successivo',
   unplayableLast: 'Video non incorporabile. Fine della coda.',
   endOfQueue: 'Fine della coda',
-  noPlayable: 'Nessun brano riproducibile in coda.',
   refererMissing: "Apri l'app dall'indirizzo del sito, non dal file.",
   autoplayBlocked: "Il browser ha bloccato l'avvio automatico. Tocca Play per riprodurre.",
   queueCleared: 'Coda svuotata.',
@@ -96,8 +95,6 @@ export function nameErrorMessage(reason) {
       return PLAYLIST_MESSAGES.notFound;
   }
 }
-/** Errore da un esito { ok: false, reason } delle playlist, in italiano. */
-export const playlistErrorMessage = nameErrorMessage;
 export function importErrorMessage(reason) {
   switch (reason) {
     case 'too-large':

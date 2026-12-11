@@ -24,7 +24,7 @@ export function createPlaylists() {
 // Caratteri di controllo e di direzione del testo: non servono a un titolo e possono confondere l'interfaccia.
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 // Caratteri invisibili (larghezza zero, riempitivi, tag Unicode): si tolgono del tutto, così "A\u200BB" e "AB" sono lo stesso nome.
-const INVISIBLE_CHARS = /[\u00ad\u061c\u180e\u200b-\u200d\u2060-\u2065\u206a-\u206f\u3164\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
+const INVISIBLE_CHARS = /[\u00ad\u061c\u180e\u200b-\u200d\u2060-\u2065\u206a-\u206f\u115f\u1160\u2800\u3164\uffa0\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
 export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

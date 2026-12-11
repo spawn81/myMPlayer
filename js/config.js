@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.5.6';
+export const APP_VERSION = '1.0.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
@@ -67,8 +67,6 @@ export const PLAYLIST_ID_LOCAL_PATTERN = /^[\w-]{1,40}$/;
 export const EXPORT_APP_NAME = 'myMPlayer';
 export const EXPORT_FORMAT_VERSION = 1;
 export const EXPORT_FILE_PREFIX = 'myMPlayer-playlist';
-export const ITEM_KINDS = Object.freeze(['video', 'episode']);
-export const EXPORT_ITEM_KIND = 'video';
 export const EPISODE_KIND = 'episode';
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 export const EXPORT_URL_REVOKE_MS = 30000;

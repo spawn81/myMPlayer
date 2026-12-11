@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendEntry, createEventLog, formatEntry, formatLog, formatTimestamp, makeEntry, MAX_ENTRIES, parseLog } from '../js/event-log.js';
+import { appendEntry, createEventLog, formatEntry, formatLog, formatTimestamp, makeEntry, MAX_ENTRIES, parseLog, redactSecrets } from '../js/event-log.js';
 
 function memory(initial = null) {
   const box = { text: initial, writes: 0 };
@@ -75,4 +75,25 @@ test('createEventLog: errori di storage e di contesto non si propagano', () => {
   assert.equal(log.entries().length, 1);
   assert.equal(log.entries()[0].c, '');
   assert.match(log.text(), /state PLAYING/);
+});
+
+const FAKE_KEY = 'AIzaSyFAKE0123456789012345678901234567';
+test('S-F1: key=... e stringhe AIza... non entrano mai nel registro', () => {
+  const entry = makeEntry(1, 'c', 'errore', `GET https://x/y?key=${FAKE_KEY}&a=1`);
+  assert.ok(!entry.d.includes('AIza'));
+  assert.ok(!entry.d.includes('key=AIza'));
+  assert.ok(entry.d.includes('a=1'));
+  assert.ok(!makeEntry(1, 'c', 'errore', `boh ${FAKE_KEY} fine`).d.includes('AIza'));
+  assert.ok(!makeEntry(1, `AIza${'x'.repeat(10)}`, `key=${FAKE_KEY}`, '').e.includes('AIza'));
+  assert.equal(redactSecrets('nessun segreto'), 'nessun segreto');
+});
+test('S-F1: il registro salvato e il testo copiato non contengono la chiave', () => {
+  const box = { text: null };
+  const log = createEventLog({ read: () => box.text, write: (text) => { box.text = text; } });
+  log.record('errore', `fetch ?key=${FAKE_KEY}`);
+  assert.ok(!box.text.includes('AIza'));
+  assert.ok(!log.text().includes('AIza'));
+  assert.ok(!JSON.stringify(log.entries()).includes('AIza'));
+  const stored = JSON.stringify([{ t: 1, c: 'c', e: 'e', d: `key=${FAKE_KEY}` }]);
+  assert.ok(!parseLog(stored)[0].d.includes('AIza'));
 });

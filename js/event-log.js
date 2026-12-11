@@ -4,7 +4,7 @@
  * Nota per il README: "Registro eventi (diagnostica). In Impostazioni > Registro eventi l'app conserva gli ultimi 200
  * eventi di riproduzione (stato del player, errori, cambi brano, comandi inviati al player, azioni dalla notifica,
  * visibilità della pagina) con ora e stato schermo. Si salva in localStorage perché a schermo spento la pagina può
- * essere congelata. Non contiene chiavi API né dati personali. Pulsanti: Svuota e Copia. Per rimuoverlo: js/event-log.js,
+ * essere congelata. Contiene gli id dei video riprodotti (una cronologia di ascolto), nessuna chiave API (key=... e AIza... vengono oscurate). Pulsanti: Svuota e Copia. Per rimuoverlo: js/event-log.js,
  * js/diagnostics.js, js/ui/event-log-view.js, css/diagnostics.css e i punti che chiamano logEvent.
  * Il file è un modulo puro: lo stoccaggio (read/write) e l'ora arrivano dal chiamante.
  */
@@ -16,8 +16,14 @@ const MAX_CONTEXT_LENGTH = 24;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
 
+const KEY_PARAM = /([?&;\s]key=)[^&\s]*/gi;
+const API_KEY_LIKE = /AIza[0-9A-Za-z_-]*/g;
+/** Difesa in profondità: toglie parametri `key=...` e stringhe simili a chiavi Google API da un testo da registrare. */
+export function redactSecrets(value) {
+  return String(value ?? '').replace(KEY_PARAM, '$1[nascosto]').replace(API_KEY_LIKE, '[nascosto]');
+}
 function clean(value, limit) {
-  return String(value ?? '').replace(CONTROL_CHARS, ' ').slice(0, limit);
+  return redactSecrets(String(value ?? '').replace(CONTROL_CHARS, ' ')).slice(0, limit);
 }
 
 /** Voce normalizzata: { t: millisecondi, c: contesto (visibilità), e: evento, d: dettaglio }. */

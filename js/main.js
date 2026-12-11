@@ -52,6 +52,8 @@ let playerIds = [];
 let staleId = null;
 // Indice (nella coda) del brano non riproducibile già saltato: evita di saltarlo due volte.
 let skippedFrom = -1;
+// true dopo il messaggio "Fine della coda": riparte da capo quando qualcosa torna in riproduzione.
+let endOfQueueShown = false;
 // Secondo con cui è stata caricata l'ultima playlist, valido per il video `id`: serve se il player non ha ancora una posizione propria (stato "pronto").
 let hint = { id: null, seconds: 0 };
 let ticker = 0;
@@ -136,6 +138,14 @@ function saveProgress() {
   const item = activeItem();
   if (item === null || !isEpisode(item)) return;
   progress.record(item, player.currentTime(), player.duration());
+}
+/** ENDED sull'ultimo brano della coda: annuncia la fine una sola volta (nessun comando al player). */
+function announceEndOfQueue() {
+  if (queue.items.length === 0 || queue.index !== queue.items.length - 1) return;
+  if (endOfQueueShown) return;
+  endOfQueueShown = true;
+  feedback.announce(MESSAGES.endOfQueue);
+  feedback.toast(MESSAGES.endOfQueue);
 }
 function finishEpisode() {
   const item = activeItem();
@@ -362,11 +372,17 @@ function syncCurrentTrack() {
 function onStateChange(state) {
   logEvent('onStateChange', STATE_NAMES[state] ?? String(state));
   if (state === PLAYER_STATE.PAUSED) saveProgress();
-  else if (state === PLAYER_STATE.ENDED) finishEpisode();
+  else if (state === PLAYER_STATE.ENDED) {
+    finishEpisode();
+    announceEndOfQueue();
+  }
   playing = state === PLAYER_STATE.PLAYING;
   if (playing || state === PLAYER_STATE.BUFFERING) intent = true;
   else if (state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.CUED) intent = false;
-  if (playing) skippedFrom = -1;
+  if (playing) {
+    skippedFrom = -1;
+    endOfQueueShown = false;
+  }
   syncCurrentTrack();
   render();
   updateTicker();

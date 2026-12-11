@@ -262,6 +262,10 @@
   overflow: hidden;
 }
 
+.card :focus-visible {
+  outline-offset: -3px;
+}
+
 .rows {
   display: flex;
   flex-direction: column;

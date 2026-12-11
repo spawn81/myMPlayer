@@ -2,7 +2,8 @@ import { TOAST_MS } from '../config.js';
 import { el } from './dom.js';
 /**
  * Un solo toast per volta (gli altri in fila), dentro .stage: non copre mai
- * video, mini-player o barra. `announce` scrive nella regione aria-live.
+ * video, mini-player o barra. `host` è una regione persistente role="status" aria-live="polite" (in index.html).
+ * `announce` scrive nella regione aria-live `live`.
  *
  * `toast(message, { urgent, action, durationMs })` restituisce { dismiss }.
  * Con `action: { label, onAction }` il toast contiene un pulsante: si chiude
@@ -22,7 +23,8 @@ export function createFeedback(host, live) {
     }
     showing = true;
     const { message, urgent, action, durationMs } = entry;
-    const node = el('div', { class: action ? 'toast toast--action' : 'toast', attrs: { role: urgent ? 'alert' : 'status' } }, [el('span', { text: message })]);
+    // Il contenitore #toast-host è già una regione role="status": solo i toast urgenti hanno un proprio role="alert".
+    const node = el('div', { class: action ? 'toast toast--action' : 'toast', attrs: urgent ? { role: 'alert' } : {} }, [el('span', { text: message })]);
     let timer = 0;
     const close = () => {
       clearTimeout(timer);

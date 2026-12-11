@@ -19,12 +19,20 @@ function memory(outcome = 'ok') {
   return { box, io: { read: () => box.data, write: (data) => (box.outcome === 'ok' ? ((box.data = JSON.parse(JSON.stringify(data))), 'ok') : box.outcome) } };
 }
 /* ---------- S-01: caratteri invisibili ---------- */
-const INVISIBLE = ['\u200b', '\u200c', '\u200d', '\u2060', '\u00ad', '\u3164', '\ufeff', '\u{e0001}', '\u{e0041}', '\u{e007f}'];
+const INVISIBLE = ['\u200b', '\u200c', '\u200d', '\u2060', '\u00ad', '\u3164', '\u2800', '\u115f', '\u1160', '\uffa0', '\ufeff', '\u{e0001}', '\u{e0041}', '\u{e007f}'];
 test('S-01: un nome fatto solo di caratteri invisibili è vuoto', () => {
   for (const ch of INVISIBLE) {
     assert.equal(cleanText(ch, 60), '', `U+${ch.codePointAt(0).toString(16)}`);
     assert.equal(cleanText(`${ch}${ch}${ch}`, 60), '');
     assert.deepEqual(validateName(createPlaylists(), ch), { ok: false, reason: 'empty' });
+  }
+});
+test('S-F4: nomi fatti solo di braille vuoto o riempitivi Hangul sono vuoti anche in import', () => {
+  for (const ch of ['\u2800', '\u115f', '\u1160', '\uffa0']) {
+    assert.equal(cleanText(ch, 60), '');
+    assert.deepEqual(validateName(createPlaylists(), ch), { ok: false, reason: 'empty' });
+    const file = JSON.stringify({ app: 'myMPlayer', version: 1, playlists: [{ name: ch, items: [{ id: A, title: 't' }] }] });
+    assert.equal(parseImport(file).reason, 'nothing-valid');
   }
 });
 test('S-01: i caratteri invisibili in mezzo si tolgono e i controlli di direzione restano spazi', () => {

@@ -108,23 +108,23 @@ Safe area: `.player` ha `padding-top: env(safe-area-inset-top)` (sfondo nero) e 
 
 ### 5.3 Orizzontale (`@media (orientation: landscape) and (max-height: 500px)`)
 
-A 800×360 un video a larghezza piena sarebbe alto 450 px: più dello schermo. Layout a due colonne, ancora senza elementi fissi:
+**Decisione aggiornata dopo la Design QA** (la versione precedente metteva il mini-player sotto il video e la barra in basso a destra). Nella prova a 740×360 e 800×360 la riga podcast (−15/+30/velocità) veniva tagliata da `body { overflow: hidden }`: sotto un video da 200 px restano 160 px, e il mini-player podcast ne chiedeva circa 200. Nuovo layout, sempre senza elementi fissi:
 
 ```
 ┌──────────────┬────────────────────────────┐
 │ .player      │ .screen (scrolla)          │
 │ W × W·9/16   │                            │
 ├──────────────┤                            │
-│ .mini        ├────────────────────────────┤
-│ compatto 120 │ .nav                        │
+│ .nav (W)     ├────────────────────────────┤
+│ (spazio vuoto)│ .mini  una riga + barra    │
 └──────────────┴────────────────────────────┘
 ```
 
-- Larghezza colonna sinistra: `--land-video-w: max(356px, min(46vw, (100dvh - var(--mini-h-land) - safe-top - safe-bottom) * 16 / 9))`, più `safe-area-inset-left` come padding. Min 356 garantisce ≥ 200 px d'altezza.
-- Esempi: 800×360 → W 368, video 207, mini 120, totale 327 ≤ 360. 640×360 → W 356, video 200, totale 320. 915×412 → W 421, video 237.
-- `.screen` occupa la colonna destra (larghezza 284–494 px) con `padding-right: safe-area-inset-right`; la barra sta in fondo alla colonna destra, tre voci da ≥ 88 px.
-- **Mini-player compatto** (`--mini-h-land: 120px`): senza copertina. Riga A titolo (una riga), riga B comandi (musica: 3 pulsanti centrati; podcast: −15, indietro, play, avanti, +30, velocità = 6 × 48 + 5 × 8 = 328 px, entra in 332 px utili a 356), riga C avanzamento.
-- Rischio: a 640×360 con barra di stato visibile restano circa 336 px, contro 320 usati. Margine di 16 px da confermare su dispositivo.
+- Colonna sinistra: video (≥ 200 px di altezza) e sotto la barra a tre voci. Colonna destra: `.screen` e, in basso, il mini-player a larghezza piena della colonna.
+- `--land-video-w: max(356px, min(46vw, (100dvh - var(--nav-h) - safe-top - safe-bottom) * 16 / 9))`. Esempi: 740×360 → 356 (video 200); 800×360 → 368 (207); 915×412 → 421 (237).
+- Mini-player in orizzontale: senza copertina; riga 1 = titolo/canale + Indietro/Play/Avanti; riga 2 = barra; riga 3 (podcast) = −15, +30, velocità (48 px). Altezza 96 (musica) / 148 (podcast), nessuna altezza minima fissa. `.screen` resta con 264 / 212 px a 360 di altezza.
+- Verificato con Chrome headless a 740×360 e 640×360: nessun taglio, iframe e mini-player non si sovrappongono.
+- Rischio: la colonna sinistra sotto la barra è vuota (circa 100 px). Accettato per tenere l'iframe sempre libero.
 
 ### 5.4 Mini-player (portrait)
 

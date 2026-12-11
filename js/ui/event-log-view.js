@@ -4,7 +4,7 @@ import { el } from './dom.js';
 
 const TEXT = Object.freeze({
   empty: 'Nessun evento registrato.',
-  hint: 'Strumento di diagnostica: ultimi 200 eventi di riproduzione, con ora e stato dello schermo. Nessuna chiave né dato personale.',
+  hint: 'Strumento di diagnostica: ultimi 200 eventi di riproduzione, con ora e stato dello schermo. Contiene gli id dei video riprodotti: non pubblicarlo. Nessuna chiave API.',
   cleared: 'Registro svuotato.',
   copied: 'Registro copiato.',
   copyFailed: 'Non riesco a copiare: seleziona il testo dell’elenco e copialo a mano.',
