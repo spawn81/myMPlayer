@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_PLAYLISTS, MAX_PLAYLIST_ITEMS, MAX_PLAYLIST_NAME_LENGTH, MAX_QUEUE_LENGTH, MAX_TITLE_LENGTH } from '../js/config.js';
 import {
-  addTracks, appendPlaylists, cleanText, createPlaylist, createPlaylists, deletePlaylist, generateId, getPlaylist, moveTrack, nameKey, normalizeName,
+  addItemsToPlaylist, addTracks, appendPlaylists, cleanText, createPlaylist, createPlaylists, deletePlaylist, generateId, getPlaylist, moveTrack, nameKey, normalizeName,
   removeTrack, renamePlaylist, restorePlaylists, sanitizePlaylist, serializePlaylists, toPlaylistItem, uniqueName, validateName,
 } from '../js/playlists.js';
 const A = 'aaaaaaaaaaa';
@@ -283,4 +283,42 @@ test('sanitizePlaylist: tipi errati, nome troncato, brani ripetuti e oltre il li
   const over = sanitizePlaylist({ name: 'n', items: manyIds(10).map((id) => ({ id, title: 't' })) }, 4);
   assert.equal(over.items.length, 4);
   assert.equal(over.discardedItems, 6);
+});
+test('addItemsToPlaylist: caso base, ordine e kind', () => {
+  const { state, playlist } = create(createPlaylists(), 'P', [track(A)]);
+  const items = [B, C].map((id) => ({ ...track(id), kind: 'episode' }));
+  const result = addItemsToPlaylist(state, playlist.id, items);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.added.map((i) => i.id), [B, C]);
+  assert.deepEqual(getPlaylist(result.state, playlist.id).items.map((i) => i.id), [A, B, C]);
+  assert.equal(getPlaylist(result.state, playlist.id).items[1].kind, 'episode');
+  assert.equal(getPlaylist(result.state, playlist.id).items[0].kind, undefined);
+  assert.deepEqual([result.duplicates, result.rejected, result.invalid], [0, 0, 0]);
+  assert.equal(getPlaylist(state, playlist.id).items.length, 1);
+});
+test('addItemsToPlaylist: salta i duplicati, anche ripetuti nell\'elenco', () => {
+  const { state, playlist } = create(createPlaylists(), 'P', [track(A)]);
+  const result = addItemsToPlaylist(state, playlist.id, [track(A), track(B), track(B)]);
+  assert.deepEqual(getPlaylist(result.state, playlist.id).items.map((i) => i.id), [A, B]);
+  assert.equal(result.duplicates, 2);
+  const only = addItemsToPlaylist(state, playlist.id, [track(A)]);
+  assert.equal(only.state, state);
+});
+test('addItemsToPlaylist: rispetta il limite per playlist', () => {
+  const ids = manyIds(MAX_PLAYLIST_ITEMS + 5);
+  const { state, playlist } = create(createPlaylists(), 'P', ids.slice(0, MAX_PLAYLIST_ITEMS - 2).map(track));
+  const result = addItemsToPlaylist(state, playlist.id, ids.slice(MAX_PLAYLIST_ITEMS - 2).map(track));
+  assert.equal(result.added.length, 2);
+  assert.equal(result.rejected, 5);
+  assert.equal(getPlaylist(result.state, playlist.id).items.length, MAX_PLAYLIST_ITEMS);
+  assert.deepEqual(result.added.map((i) => i.id), ids.slice(MAX_PLAYLIST_ITEMS - 2, MAX_PLAYLIST_ITEMS));
+});
+test('addItemsToPlaylist: ignora gli elementi non validi e conta gli id errati', () => {
+  const { state, playlist } = create(createPlaylists(), 'P');
+  const result = addItemsToPlaylist(state, playlist.id, [null, 'x', { id: 'corto' }, { id: 5 }, track(A)]);
+  assert.deepEqual(result.added.map((i) => i.id), [A]);
+  assert.equal(result.invalid, 4);
+});
+test('addItemsToPlaylist: playlist inesistente', () => {
+  assert.deepEqual(addItemsToPlaylist(createPlaylists(), 'nope', tracks), { ok: false, reason: 'not-found' });
 });

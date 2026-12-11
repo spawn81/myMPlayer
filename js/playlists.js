@@ -255,6 +255,17 @@ export function addTracks(state, id, tracks) {
   if (added.length === 0) return { ok: true, state, added, duplicates: result.duplicates, rejected: result.rejected };
   return { ok: true, state: withItems(state, playlist, playlist.items.concat(added)), added, duplicates: result.duplicates, rejected: result.rejected };
 }
+/**
+ * Aggiunge in blocco, in una sola modifica, gli elementi di un elenco (nell'ordine dato), con le stesse regole di `addTracks`:
+ * salta i duplicati (anche ripetuti nell'elenco) e si ferma al limite. In più conta gli elementi non validi (`invalid`).
+ * Esito: { ok: true, state, added: [item], duplicates, rejected, invalid } oppure { ok: false, reason: 'not-found' }.
+ */
+export function addItemsToPlaylist(state, id, items) {
+  const result = addTracks(state, id, items);
+  if (!result.ok) return result;
+  const invalid = items.filter((item) => !isRecord(item) || !isValidVideoId(item.id)).length;
+  return { ...result, invalid };
+}
 /** Esito: { ok: true, state, removed } oppure { ok: false, reason: 'not-found' | 'position' }. */
 export function removeTrack(state, id, position) {
   const playlist = getPlaylist(state, id);

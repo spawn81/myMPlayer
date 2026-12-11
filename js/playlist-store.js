@@ -50,6 +50,8 @@ export function createPlaylistStore(io, makeId = ops.generateId) {
     create: (name, items = []) => apply(ops.createPlaylist(state, name, items, makeId)),
     rename: (id, name) => apply(ops.renamePlaylist(state, id, name)),
     addTracks: (id, tracks) => apply(ops.addTracks(state, id, tracks)),
+    /** Aggiunge molti brani con una sola scrittura. Esito di `ops.addItemsToPlaylist` più `saved`. */
+    addItems: (id, items) => apply(ops.addItemsToPlaylist(state, id, items)),
     /** Esito: { ok: true, removed, undo() } oppure { ok: false, reason }. `undo()` vale finché le playlist non cambiano. */
     removeTrack(id, position) {
       const before = state;

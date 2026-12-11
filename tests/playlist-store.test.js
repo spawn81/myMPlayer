@@ -112,3 +112,22 @@ test('append aggiunge playlist importate', () => {
   assert.deepEqual([result.ok, result.added, result.overflow, result.saved], [true, 1, 0, true]);
   assert.equal(store.get().playlists[0].name, 'Importata');
 });
+test('addItems: tanti brani con una sola scrittura', () => {
+  const { io, box } = memory();
+  const store = createPlaylistStore(io, makeId);
+  const { playlist } = store.create('P');
+  const before = box.writes;
+  const result = store.addItems(playlist.id, [A, B, 'ccccccccccc'].map((id) => ({ id, title: id, channel: '' })));
+  assert.equal(result.ok, true);
+  assert.equal(result.added.length, 3);
+  assert.equal(box.writes, before + 1);
+  assert.equal(store.find(playlist.id).items.length, 3);
+});
+test('addItems: spazio esaurito annulla la modifica', () => {
+  const { io, box } = memory();
+  const store = createPlaylistStore(io, makeId);
+  const { playlist } = store.create('P');
+  box.outcome = 'full';
+  assert.deepEqual(store.addItems(playlist.id, [{ id: A, title: 'a', channel: '' }]), { ok: false, reason: 'storage-full' });
+  assert.equal(store.find(playlist.id).items.length, 0);
+});

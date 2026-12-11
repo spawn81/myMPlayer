@@ -148,3 +148,19 @@ export function playlistAddMessage(result, playlistName, first) {
   if (rejected > 0) parts.push(`${rejected} non aggiunti: playlist piena`);
   return `${parts.join(', ')}.`;
 }
+/** Esito di addItemsToPlaylist -> testo per il toast dell'aggiunta in blocco. */
+export function playlistAddAllMessage(result, playlistName) {
+  const { added, duplicates, rejected } = result;
+  const where = quoted(playlistName);
+  const present = duplicates > 0 ? ` (${duplicates} già presenti)` : '';
+  if (added.length === 0 && rejected > 0) return `${where} è piena: massimo ${MAX_PLAYLIST_ITEMS} brani.`;
+  if (added.length === 0) return `Questi brani sono già in ${where}.`;
+  if (rejected > 0) return `Aggiunti ${added.length} di ${added.length + rejected} brani a ${where}: playlist piena${present}.`;
+  return `${added.length === 1 ? 'Aggiunto' : 'Aggiunti'} ${trackCount(added.length)} a ${where}${present}.`;
+}
+/** Playlist nuova creata con un elenco: `total` sono i brani validi non duplicati che si volevano mettere. */
+export function playlistCreatedAllMessage(playlistName, count, total) {
+  const where = quoted(playlistName);
+  if (count < total) return `Playlist ${where} creata con ${count} di ${total} brani: playlist piena.`;
+  return `Playlist ${where} creata con ${trackCount(count)}.`;
+}

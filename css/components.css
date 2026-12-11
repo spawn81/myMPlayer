@@ -923,6 +923,14 @@
   font-weight: var(--weight-regular);
   color: var(--color-text-secondary);
 }
+.bulk-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.bulk-actions > .picker {
+  border-radius: var(--radius-md);
+}
 .picker .panel {
   padding: 0;
   background: transparent;

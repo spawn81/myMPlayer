@@ -7,7 +7,7 @@ import { parseVideoLink } from '../url.js';
 import { el, icon, uniqueId } from './dom.js';
 import { apiErrorMessage, MESSAGES } from './messages.js';
 import { pageHeading } from './router.js';
-import { createPlaylistPicker } from './playlist-picker.js';
+import { createBulkPlaylistPicker, createPlaylistPicker } from './playlist-picker.js';
 import { createTabs } from './tabs.js';
 import { renderSkeleton, renderTrackList } from './track-list.js';
 
@@ -49,7 +49,10 @@ function block(text, children = [], urgent = false) {
   return el('div', { class: 'block', attrs: urgent ? { role: 'alert' } : {} }, [el('p', { text }), ...children]);
 }
 
-/** Pulsante "Riproduci tutti" per un elenco con più di un brano; `label` descrive l'elenco per chi usa lo screen reader. */
+/**
+ * "Riproduci tutti" e "Aggiungi tutti a playlist" per un elenco con più di un brano; `label` descrive l'elenco per chi usa lo screen reader.
+ * Il selettore delle playlist si apre in linea sotto i pulsanti e, chiudendolo, il focus torna sul pulsante.
+ */
 function playAllButton(items, label, ctx) {
   const tracks = items.filter((item) => item.kind !== 'playlist').map(toTrack);
   if (tracks.length < 2) return null;
@@ -60,7 +63,28 @@ function playAllButton(items, label, ctx) {
   });
   button.prepend(icon('play', true));
   button.addEventListener('click', () => ctx.playAll(tracks));
-  return el('div', { class: 'button-row' }, [button]);
+  const toPlaylist = el('button', {
+    class: 'btn',
+    text: 'Aggiungi tutti a playlist',
+    attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': `Aggiungi tutti i ${tracks.length} brani a una playlist: ${label}` },
+  });
+  const slot = el('div', { class: 'slot' });
+  function close(refocus) {
+    slot.replaceChildren();
+    toPlaylist.setAttribute('aria-expanded', 'false');
+    if (refocus) toPlaylist.focus();
+  }
+  toPlaylist.addEventListener('click', () => {
+    if (toPlaylist.getAttribute('aria-expanded') === 'true') {
+      close(true);
+      return;
+    }
+    const picker = createBulkPlaylistPicker(ctx, tracks, label, () => close(true));
+    slot.replaceChildren(picker);
+    toPlaylist.setAttribute('aria-expanded', 'true');
+    picker.querySelector('[data-focus="picker"]')?.focus();
+  });
+  return el('div', { class: 'bulk-actions' }, [el('div', { class: 'button-row' }, [button, toPlaylist]), slot]);
 }
 function settingsLink() {
   return el('a', { class: 'btn', text: 'Vai a Impostazioni', attrs: { href: '#/impostazioni' } });
@@ -354,12 +378,17 @@ function mount(outlet, ctx) {
     linkInput.removeAttribute('aria-invalid');
     const track = { id: parsed.id, title: parsed.id, channel: '' };
     const wantsAdd = event.submitter === addLink;
-    let accepted = false;
-    if (wantsAdd) accepted = ctx.addToQueue([track]).added.length > 0;
-    else accepted = ctx.playNow(track);
-    if (!accepted) return;
+    const pasted = linkInput.value;
+    // Il campo si svuota appena si sceglie cosa fare, anche se il brano era già in coda; torna solo se "Riproduci" non è partito.
     linkInput.value = '';
     state.linkDraft = '';
+    linkInput.blur();
+    if (wantsAdd) ctx.addToQueue([track]);
+    else if (!ctx.playNow(track)) {
+      linkInput.value = pasted;
+      state.linkDraft = pasted;
+      return;
+    }
     fetchOembedTitle(parsed.id).then((title) => {
       if (title !== null) ctx.updateTrack(parsed.id, { title });
     });
