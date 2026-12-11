@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Il mio player</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #121212; color: #fff; font-family: system-ui, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; }
+  #video { aspect-ratio: 16 / 9; width: 100%; background: #000; }
+  #video iframe { width: 100%; height: 100%; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button, input { font: inherit; border: 0; border-radius: 24px; padding: 12px; }
+  button { background: #282828; color: #fff; flex: 1; }
+  button.main { background: #1db954; color: #000; font-weight: 700; }
+  input { flex: 3; min-width: 0; background: #fff; color: #000; }
+  ol { padding: 0; list-style: none; }
+  li { padding: 12px; border-radius: 8px; overflow-wrap: anywhere; }
+  li.on { background: #282828; color: #1db954; }
+  #log { font-size: .8rem; color: #aaa; white-space: pre-line; }
+</style>
+</head>
+<body>
+<h1>Il mio player (prototipo)</h1>
+<div id="video"><div id="player"></div></div>
+
+<div class="row">
+  <button id="prev">Indietro</button>
+  <button id="play" class="main" disabled>Caricamento…</button>
+  <button id="next">Avanti</button>
+</div>
+<div class="row"><button id="skip">Salta a 15 secondi dalla fine</button></div>
+<div class="row">
+  <input id="link" placeholder="Incolla un link YouTube">
+  <button id="add">Aggiungi</button>
+</div>
+
+<ol id="list"></ol>
+<h1>Registro</h1>
+<div id="log"></div>
+
+<script>
+// Tre video di prova (cortometraggi Blender)
+const ids = ['aqz-KE-bpKQ', 'eRsGyueVLvQ', 'R6MlUcmOul8'];
+const titles = {};
+let player, ready = false, started = false, current = 0, lastLogged = '';
+const $ = id => document.getElementById(id);
+
+function log(text) {
+  const state = document.hidden ? 'schermo spento o app in background' : 'schermo acceso';
+  $('log').textContent = new Date().toLocaleTimeString('it-IT') + ' - ' + text + ' (' + state + ')\n' + $('log').textContent;
+}
+
+function render() {
+  $('list').replaceChildren(...ids.map((id, i) => {
+    const li = document.createElement('li');
+    li.textContent = (i + 1) + '. ' + (titles[id] || id);
+    if (i === current) li.className = 'on';
+    li.onclick = () => start(i);
+    return li;
+  }));
+}
+
+// La playlist viene gestita dal player di YouTube: il passaggio al brano
+// successivo non dipende dai timer della pagina.
+function start(index, seconds = 0) {
+  if (!ready) return;
+  started = true;
+  current = index;
+  player.loadPlaylist(ids, index, seconds);
+  render();
+}
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('player', {
+    videoId: ids[0],
+    playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => { ready = true; $('play').disabled = false; $('play').textContent = 'Play'; },
+      onStateChange: onState,
+      onError: e => log('Errore ' + e.data + ' sul video ' + (current + 1))
+    }
+  });
+}
+
+function onState(e) {
+  const playing = e.data === YT.PlayerState.PLAYING;
+  $('play').textContent = playing ? 'Pausa' : 'Play';
+  if (!playing) return;
+  started = true;
+  const data = player.getVideoData();
+  const found = ids.indexOf(data.video_id);
+  if (found >= 0) current = found;
+  titles[data.video_id] = data.title;
+  if (lastLogged !== data.video_id) {
+    lastLogged = data.video_id;
+    log('Partito: ' + data.title);
+  }
+  render();
+}
+
+const next = () => start((current + 1) % ids.length);
+const prev = () => start((current - 1 + ids.length) % ids.length);
+
+$('play').onclick = () => {
+  if (!started) return start(current);
+  player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+};
+$('next').onclick = next;
+$('prev').onclick = prev;
+$('skip').onclick = () => {
+  if (started) player.seekTo(Math.max(0, player.getDuration() - 15), true);
+};
+
+$('add').onclick = () => {
+  const match = $('link').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
+  if (!match) return log('Link non riconosciuto');
+  ids.push(match[1]);
+  $('link').value = '';
+  render();
+  if (started) start(current, player.getCurrentTime());
+};
+
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('nexttrack', next);
+  navigator.mediaSession.setActionHandler('previoustrack', prev);
+}
+
+render();
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
