@@ -2,12 +2,14 @@ import {
   EXPORT_APP_NAME,
   EXPORT_FILE_PREFIX,
   EXPORT_FORMAT_VERSION,
-  EXPORT_ITEM_KIND,
+  MAX_DOWNLOAD_NAME_LENGTH,
   MAX_IMPORT_BYTES,
   MAX_PLAYLISTS,
   MAX_PLAYLIST_NAME_LENGTH,
+  PLAYLIST_ID_LOCAL_PATTERN,
 } from './config.js';
-import { generateId, isRecord, nameKey, own, sanitizePlaylist, uniqueName } from './playlists.js';
+import { normalizeKind } from './kind.js';
+import { cleanText, generateId, isRecord, nameKey, own, sanitizePlaylist, uniqueName } from './playlists.js';
 /**
  * Esportazione e importazione delle playlist in JSON, funzioni pure.
  * Il file esportato contiene solo { app, version, exportedAt, playlists }: mai la chiave API,
@@ -46,7 +48,7 @@ export function buildExport(playlists, date = new Date()) {
     playlists: playlists.map((playlist) => ({
       id: playlist.id,
       name: playlist.name,
-      items: playlist.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel, kind: EXPORT_ITEM_KIND })),
+      items: playlist.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) })),
     })),
   };
 }
@@ -107,25 +109,29 @@ function countItems(raw) {
   return Array.isArray(items) ? items.length : 0;
 }
 /**
- * Prepara le playlist importate per unirle a quelle esistenti. Gli id del file non si usano: ne nascono di nuovi.
+ * Prepara le playlist importate per unirle a quelle esistenti. Gli id del file non si usano: ne nascono di nuovi
+ * (sempre conformi a PLAYLIST_ID_LOCAL_PATTERN e unici). I nomi si ripuliscono di nuovo, senza caratteri invisibili.
  * mode 'merge': un nome già presente (o ripetuto nel file) diventa "Nome (2)", "Nome (3)"…;
- * mode 'skip': le playlist con un nome già presente si saltano.
+ * mode 'skip': le playlist con un nome già presente si saltano;
+ * mode 'replace': le playlist esistenti non contano (verranno sostituite): solo i nomi ripetuti nel file si rinominano.
  * Oltre MAX_PLAYLISTS le playlist non entrano (`overflow`).
- * Esito: { playlists, added, renamed, skipped, overflow, items }.
+ * Esito: { playlists, added, renamed, skipped, overflow, items, replaced } (`replaced` = playlist che si sostituiscono, solo con 'replace').
  */
 export function planImport(existing, imported, { mode = 'merge', makeId = generateId } = {}) {
-  const taken = new Set(existing.playlists.map((playlist) => nameKey(playlist.name)));
-  const used = new Set(existing.playlists.map((playlist) => playlist.id));
+  const base = mode === 'replace' ? [] : existing.playlists;
+  const taken = new Set(base.map((playlist) => nameKey(playlist.name)));
+  const used = new Set(base.map((playlist) => playlist.id));
   const playlists = [];
   let renamed = 0;
   let skipped = 0;
   let overflow = 0;
   for (const entry of imported) {
-    if (existing.playlists.length + playlists.length >= MAX_PLAYLISTS) {
+    let name = cleanText(entry?.name, MAX_PLAYLIST_NAME_LENGTH);
+    if (name === '' || !Array.isArray(entry.items)) continue;
+    if (base.length + playlists.length >= MAX_PLAYLISTS) {
       overflow += 1;
       continue;
     }
-    let name = entry.name.slice(0, MAX_PLAYLIST_NAME_LENGTH);
     if (taken.has(nameKey(name))) {
       if (mode === 'skip') {
         skipped += 1;
@@ -137,17 +143,33 @@ export function planImport(existing, imported, { mode = 'merge', makeId = genera
     taken.add(nameKey(name));
     const id = newId(used, makeId);
     used.add(id);
-    playlists.push({ id, name, items: entry.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel })) });
+    playlists.push({ id, name, items: entry.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) })) });
   }
   const items = playlists.reduce((sum, playlist) => sum + playlist.items.length, 0);
-  return { playlists, added: playlists.length, renamed, skipped, overflow, items };
+  return { playlists, added: playlists.length, renamed, skipped, overflow, items, replaced: mode === 'replace' ? existing.playlists.length : 0 };
 }
 function newId(used, makeId) {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const id = makeId();
-    if (!used.has(id)) return id;
+    if (typeof id === 'string' && PLAYLIST_ID_LOCAL_PATTERN.test(id) && !used.has(id)) return id;
   }
   let n = used.size + 1;
   while (used.has(`i${n}`)) n += 1;
   return `i${n}`;
+}
+/**
+ * Nome file sicuro per un download: solo lettere e cifre ASCII, punto, trattino e sottolineatura;
+ * niente percorsi, niente punto iniziale, lunghezza limitata. Se non resta nulla si usa `fallback`.
+ */
+export function sanitizeFileName(name, fallback) {
+  const text = typeof name === 'string' ? name : '';
+  const clean = text
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-.]+/, '')
+    .slice(0, MAX_DOWNLOAD_NAME_LENGTH)
+    .replace(/[-.]+$/, '');
+  return clean === '' ? fallback : clean;
 }

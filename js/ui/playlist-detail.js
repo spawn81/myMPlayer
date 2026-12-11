@@ -1,9 +1,10 @@
+import { isEpisode } from '../kind.js';
 import { exportFileName, serializeExport } from '../playlist-io.js';
 import { thumbnailUrl } from '../url.js';
 import { downloadText } from './download.js';
 import { el, icon, iconButton } from './dom.js';
 import { nameErrorMessage, PLAYLIST_MESSAGES, quoted, trackCount } from './messages.js';
-import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, reportSave } from './playlist-forms.js';
+import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, removeTrackWithUndo, reportSave } from './playlist-forms.js';
 const LIST_HASH = '#/libreria/playlist';
 /**
  * Dettaglio di una playlist: Riproduci tutti, Aggiungi tutto in coda, elenco con Rimuovi e Riordina,
@@ -33,6 +34,7 @@ export function mountPlaylistDetail(container, ctx, id) {
       const bars = el('span', { class: 'eq', attrs: { 'aria-hidden': 'true' } }, [el('i'), el('i'), el('i')]);
       meta.push(el('span', { class: 'row__now' }, [bars, el('span', { text: 'In riproduzione' })]));
     }
+    if (isEpisode(item)) meta.push(el('span', { class: 'row__meta', text: 'Podcast' }));
     if (item.channel !== '') meta.push(el('span', { class: 'row__meta', text: item.channel }));
     const details = [
       el('span', { class: 'row__cover' }, [
@@ -71,13 +73,7 @@ export function mountPlaylistDetail(container, ctx, id) {
     remove.addEventListener('click', () => {
       const neighbour = playlist.items[position + 1] ?? playlist.items[position - 1];
       wantFocus = neighbour ? `${neighbour.id}:remove` : 'fallback';
-      const result = store.removeTrack(id, position);
-      if (!result.ok) {
-        ctx.toast(nameErrorMessage(result.reason), { urgent: true });
-        return;
-      }
-      reportSave(ctx, result);
-      ctx.announce(`${quoted(result.removed.title)} rimosso dalla playlist. ${trackCount(playlist.items.length - 1)}.`);
+      removeTrackWithUndo(ctx, id, position);
     });
     row.append(play, remove);
     return row;

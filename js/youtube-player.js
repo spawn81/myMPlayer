@@ -70,6 +70,20 @@ function controllerFor(yt) {
     isPlaying: () => yt.getPlayerState() === PLAYER_STATE.PLAYING,
     currentTime: () => yt.getCurrentTime() || 0,
     duration: () => yt.getDuration() || 0,
+    /** Velocità offerte per il video corrente (può essere vuoto se il player non risponde). */
+    rates: () => {
+      try {
+        const list = yt.getAvailablePlaybackRates?.();
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    rate: () => {
+      const value = yt.getPlaybackRate?.();
+      return typeof value === 'number' && Number.isFinite(value) ? value : 1;
+    },
+    setRate: (rate) => yt.setPlaybackRate?.(rate),
     videoData: () => {
       const data = yt.getVideoData() || {};
       return { id: data.video_id || '', title: data.title || '', author: data.author || '' };
@@ -80,7 +94,7 @@ function controllerFor(yt) {
 /**
  * Crea l'iframe a mano dentro `container` (che viene svuotato) e lo collega a YT.Player. Restituisce una
  * promessa con il controller; fallisce se l'API o il player non si caricano.
- * handlers: onStateChange(stato), onError(codice), onAutoplayBlocked().
+ * handlers: onStateChange(stato), onError(codice), onAutoplayBlocked(), onPlaybackRateChange(velocità).
  */
 export async function createPlayer(container, handlers) {
   await loadYouTubeApi();
@@ -104,6 +118,7 @@ export async function createPlayer(container, handlers) {
         onStateChange: (event) => handlers.onStateChange(event.data),
         onError: (event) => handlers.onError(event.data),
         onAutoplayBlocked: () => handlers.onAutoplayBlocked(),
+        onPlaybackRateChange: (event) => handlers.onPlaybackRateChange?.(event.data),
       },
     });
   });

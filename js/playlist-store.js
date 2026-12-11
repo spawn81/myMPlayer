@@ -24,6 +24,21 @@ export function createPlaylistStore(io, makeId = ops.generateId) {
     const saved = commit(result.state);
     return saved === null ? { ok: false, reason: 'storage-full' } : { ...result, saved: saved.saved };
   }
+  /**
+   * Aggiunge `undo()` a un esito riuscito: rimette lo stato com'era e vale solo finché le
+   * playlist non cambiano (restituisce true se ha funzionato).
+   */
+  function withUndo(result, before) {
+    if (!result.ok) return result;
+    const after = state;
+    return {
+      ...result,
+      undo() {
+        if (state !== after) return false;
+        return commit(before) !== null;
+      },
+    };
+  }
   return {
     get: () => state,
     find: (id) => ops.getPlaylist(state, id),
@@ -35,7 +50,12 @@ export function createPlaylistStore(io, makeId = ops.generateId) {
     create: (name, items = []) => apply(ops.createPlaylist(state, name, items, makeId)),
     rename: (id, name) => apply(ops.renamePlaylist(state, id, name)),
     addTracks: (id, tracks) => apply(ops.addTracks(state, id, tracks)),
-    removeTrack: (id, position) => apply(ops.removeTrack(state, id, position)),
+    /** Esito: { ok: true, removed, undo() } oppure { ok: false, reason }. `undo()` vale finché le playlist non cambiano. */
+    removeTrack(id, position) {
+      const before = state;
+      return withUndo(apply(ops.removeTrack(state, id, position)), before);
+    },
+    setTrackKind: (id, itemId, kind) => apply(ops.setTrackKind(state, id, itemId, kind)),
     moveTrack: (id, from, to) => apply(ops.moveTrack(state, id, from, to)),
     /**
      * Elimina una playlist. Esito: { ok: true, removed, undo() } oppure { ok: false, reason }.
@@ -43,22 +63,24 @@ export function createPlaylistStore(io, makeId = ops.generateId) {
      */
     remove(id) {
       const before = state;
-      const result = apply(ops.deletePlaylist(state, id));
-      if (!result.ok) return result;
-      const after = state;
-      return {
-        ...result,
-        undo() {
-          if (state !== after) return false;
-          return commit(before) !== null;
-        },
-      };
+      return withUndo(apply(ops.deletePlaylist(state, id)), before);
     },
     /** Aggiunge playlist già pulite (da planImport). Esito: { ok: true, added, overflow, saved } oppure { ok: false, reason: 'storage-full' }. */
     append(playlists) {
       const result = ops.appendPlaylists(state, playlists);
       const saved = commit(result.state);
       return saved === null ? { ok: false, reason: 'storage-full' } : { ok: true, added: result.added, overflow: result.overflow, saved: saved.saved };
+    },
+    /**
+     * Sostituisce TUTTE le playlist con quelle date (già pulite, da planImport). Esito: { ok: true, added, overflow, replaced, saved, undo() }
+     * oppure { ok: false, reason: 'storage-full' }. `undo()` ripristina le precedenti finché le playlist non cambiano.
+     */
+    replaceAll(playlists) {
+      const before = state;
+      const result = ops.replacePlaylists(state, playlists);
+      const saved = commit(result.state);
+      if (saved === null) return { ok: false, reason: 'storage-full' };
+      return withUndo({ ok: true, added: result.added, overflow: result.overflow, replaced: result.replaced, saved: saved.saved }, before);
     },
   };
 }

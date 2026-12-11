@@ -1,4 +1,5 @@
 import { MAX_QUEUE_LENGTH } from '../config.js';
+import { isEpisode } from '../kind.js';
 import { thumbnailUrl } from '../url.js';
 import { el, icon, iconButton } from './dom.js';
 import { quoted, trackCount } from './messages.js';
@@ -10,6 +11,7 @@ export function mountQueue(outlet, ctx) {
   let reordering = false;
   let confirming = false;
   let saving = false;
+  let menuFor = null;
   let pickerFor = null;
   let wantFocus = null;
   let shown = '';
@@ -43,6 +45,7 @@ export function mountQueue(outlet, ctx) {
       const bars = el('span', { class: 'eq', attrs: { 'aria-hidden': 'true' } }, [el('i'), el('i'), el('i')]);
       meta.push(el('span', { class: 'row__now' }, [bars, el('span', { text: 'In riproduzione' })]));
     }
+    if (isEpisode(item)) meta.push(el('span', { class: 'row__meta', text: ctx.progress.isListened(item.id) ? 'Podcast · Ascoltato' : 'Podcast' }));
     if (item.channel !== '') meta.push(el('span', { class: 'row__meta', text: item.channel }));
     if (item.unplayable === true) {
       const flag = el('span', { class: 'row__flag' }, [icon('alert'), el('span', { text: UNPLAYABLE_LABEL })]);
@@ -85,21 +88,47 @@ export function mountQueue(outlet, ctx) {
       const tail = result.ended && left > 0 ? ' Fine della coda.' : '';
       say(`${quoted(result.removed.title)} rimosso dalla coda. ${left === 1 ? '1 brano' : `${left} brani`}.${tail}`);
     });
-    const addToPlaylist = iconButton('list-plus', `Aggiungi ${quoted(item.title)} a una playlist`, `${item.id}:addpl`, 'addpl');
-    addToPlaylist.setAttribute('aria-expanded', String(pickerFor === item.id));
-    addToPlaylist.addEventListener('click', () => {
-      pickerFor = pickerFor === item.id ? null : item.id;
-      wantFocus = pickerFor === null ? `${item.id}:addpl` : 'picker';
+    const menu = iconButton('more', `Azioni per ${quoted(item.title)}`, `${item.id}:menu`, 'menu');
+    menu.setAttribute('aria-expanded', String(menuFor === item.id));
+    menu.addEventListener('click', () => {
+      menuFor = menuFor === item.id ? null : item.id;
+      pickerFor = null;
+      wantFocus = menuFor === null ? `${item.id}:menu` : `${item.id}:kind`;
       paint();
     });
-    row.append(play, addToPlaylist, remove);
-    if (pickerFor === item.id) {
-      const picker = createPlaylistPicker(ctx, item, () => {
-        pickerFor = null;
-        wantFocus = `${item.id}:addpl`;
+    row.append(play, menu, remove);
+    if (menuFor === item.id) {
+      const episode = isEpisode(item);
+      const kind = el('button', {
+        class: 'btn',
+        text: episode ? 'Segna come musica' : 'Segna come podcast',
+        attrs: { type: 'button', 'aria-label': `${episode ? 'Segna come musica' : 'Segna come podcast'}: ${quoted(item.title)}`, 'data-focus': `${item.id}:kind` },
+      });
+      kind.addEventListener('click', () => {
+        wantFocus = `${item.id}:kind`;
+        ctx.setKind(item.id, episode ? 'video' : 'episode');
+        say(`${quoted(item.title)}: ${episode ? 'musica' : 'podcast'}`);
+      });
+      const toPlaylist = el('button', {
+        class: 'btn',
+        text: 'Aggiungi a playlist',
+        attrs: { type: 'button', 'aria-expanded': String(pickerFor === item.id), 'aria-label': `Aggiungi ${quoted(item.title)} a una playlist`, 'data-focus': `${item.id}:addpl` },
+      });
+      toPlaylist.addEventListener('click', () => {
+        pickerFor = pickerFor === item.id ? null : item.id;
+        wantFocus = pickerFor === null ? `${item.id}:addpl` : 'picker';
         paint();
       });
-      row.append(picker);
+      row.append(el('div', { class: 'row__actions' }, [kind, toPlaylist]));
+      if (pickerFor === item.id) {
+        row.append(
+          createPlaylistPicker(ctx, item, () => {
+            pickerFor = null;
+            wantFocus = `${item.id}:addpl`;
+            paint();
+          }),
+        );
+      }
     }
     return row;
   }
@@ -156,7 +185,7 @@ export function mountQueue(outlet, ctx) {
     const queue = ctx.getQueue();
     const total = queue.items.length;
     if (total === 0) saving = false;
-    const signature = JSON.stringify([queue.items.map((item) => [item.id, item.title, item.channel, item.unplayable === true]), queue.index, reordering, confirming, saving, pickerFor]);
+    const signature = JSON.stringify([queue.items.map((item) => [item.id, item.title, item.channel, item.unplayable === true, item.kind ?? 'video', ctx.progress.isListened(item.id)]), queue.index, reordering, confirming, saving, menuFor, pickerFor]);
     count.textContent = `${total === 1 ? '1 brano' : `${total} brani`}${total >= MAX_QUEUE_LENGTH ? ` (massimo ${MAX_QUEUE_LENGTH})` : ''}`;
     tools.hidden = total === 0;
     reorderButton.setAttribute('aria-pressed', String(reordering));
@@ -201,6 +230,11 @@ export function mountQueue(outlet, ctx) {
   });
 
   paint();
-  return ctx.subscribe(paint);
+  const stopQueue = ctx.subscribe(paint);
+  const stopProgress = ctx.progress.subscribe(paint);
+  return () => {
+    stopQueue();
+    stopProgress();
+  };
 }
 

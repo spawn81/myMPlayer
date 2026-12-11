@@ -128,6 +128,14 @@ export function importResultMessage(plan, stats) {
   if (plan.renamed > 0) parts.push(`${plural(plan.renamed, 'rinominata', 'rinominate')}`);
   return `${parts.join('; ')}.`;
 }
+/** Domanda di conferma prima di "Sostituisci tutto". */
+export const importReplaceConfirmMessage = (n) => (n === 1 ? 'Sostituire la playlist attuale con quelle del file?' : `Sostituire le ${n} playlist attuali con quelle del file?`);
+/** Esito di planImport('replace') + stats -> testo del toast con Annulla. */
+export function importReplaceResultMessage(plan, stats) {
+  const discarded = stats.discardedPlaylists + stats.discardedItems + plan.overflow;
+  const tail = discarded > 0 ? `; ${discarded} scartati` : '';
+  return `Sostituite ${playlistCount(plan.replaced)} con ${playlistCount(plan.added)}, ${trackCount(plan.items)}${tail}.`;
+}
 /** Esito di addTracks -> testo per il toast; `first` è il primo brano che si voleva aggiungere. */
 export function playlistAddMessage(result, playlistName, first) {
   const { added, duplicates, rejected } = result;

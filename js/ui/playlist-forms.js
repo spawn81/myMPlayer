@@ -82,20 +82,14 @@ export function createDeleteConfirm({ name, onConfirm, onCancel }) {
   ]);
 }
 /**
- * Elimina una playlist e mostra un avviso con "Annulla". L'annullamento vale
- * finché le playlist non cambiano: alla prima altra modifica l'avviso si chiude.
- * Restituisce l'esito di `ctx.playlists.remove`.
+ * Mostra un avviso con "Annulla" per un'operazione già eseguita (`result.undo` rimette tutto com'era).
+ * L'annullamento vale finché le playlist non cambiano: alla prima altra modifica l'avviso si chiude;
+ * si chiude anche dopo UNDO_CLEAR_MS. Restituisce { dismiss }.
  */
-export function deletePlaylistWithUndo(ctx, id) {
+export function offerUndo(ctx, result, message) {
   const store = ctx.playlists;
-  const result = store.remove(id);
-  if (!result.ok) {
-    ctx.toast(nameErrorMessage(result.reason), { urgent: true });
-    return result;
-  }
-  reportSave(ctx, result);
   let stopListening = () => {};
-  const toast = ctx.toast(`Playlist ${quoted(result.removed.name)} eliminata.`, {
+  const toast = ctx.toast(message, {
     durationMs: UNDO_CLEAR_MS,
     action: {
       label: 'Annulla',
@@ -114,5 +108,28 @@ export function deletePlaylistWithUndo(ctx, id) {
     stopListening();
     toast.dismiss();
   });
+  return toast;
+}
+/** Elimina una playlist e mostra un avviso con "Annulla". Restituisce l'esito di `ctx.playlists.remove`. */
+export function deletePlaylistWithUndo(ctx, id) {
+  const result = ctx.playlists.remove(id);
+  if (!result.ok) {
+    ctx.toast(nameErrorMessage(result.reason), { urgent: true });
+    return result;
+  }
+  reportSave(ctx, result);
+  offerUndo(ctx, result, `Playlist ${quoted(result.removed.name)} eliminata.`);
+  return result;
+}
+/** Toglie un brano da una playlist e mostra un avviso con "Annulla". Restituisce l'esito di `ctx.playlists.removeTrack`. */
+export function removeTrackWithUndo(ctx, id, position) {
+  const result = ctx.playlists.removeTrack(id, position);
+  if (!result.ok) {
+    ctx.toast(nameErrorMessage(result.reason), { urgent: true });
+    return result;
+  }
+  reportSave(ctx, result);
+  const playlist = ctx.playlists.find(id);
+  offerUndo(ctx, result, `${quoted(result.removed.title)} rimosso da ${quoted(playlist?.name ?? '')}.`);
   return result;
 }

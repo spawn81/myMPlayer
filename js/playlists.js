@@ -6,6 +6,7 @@ import {
   PLAYLIST_ID_LOCAL_PATTERN,
   PLAYLIST_STORAGE_VERSION,
 } from './config.js';
+import { normalizeKind, withKind } from './kind.js';
 import * as queueOps from './queue.js';
 import { isValidVideoId } from './url.js';
 /**
@@ -22,6 +23,8 @@ export function createPlaylists() {
 /* ---------- testo e oggetti non fidati ---------- */
 // Caratteri di controllo e di direzione del testo: non servono a un titolo e possono confondere l'interfaccia.
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+// Caratteri invisibili (larghezza zero, riempitivi, tag Unicode): si tolgono del tutto, così "A\u200BB" e "AB" sono lo stesso nome.
+const INVISIBLE_CHARS = /[\u00ad\u061c\u180e\u200b-\u200d\u2060-\u2065\u206a-\u206f\u3164\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
 export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -32,7 +35,7 @@ export function own(record, key) {
 /** Normalizza e tronca un testo; un carattere doppio (coppia surrogata) non viene mai spezzato. */
 export function cleanText(value, max) {
   if (typeof value !== 'string') return '';
-  let text = value.normalize('NFC').replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim();
+  let text = value.normalize('NFC').replace(INVISIBLE_CHARS, '').replace(UNSAFE_CHARS, ' ').replace(/\s+/g, ' ').trim();
   if (text.length > max) {
     text = text.slice(0, max);
     const last = text.charCodeAt(text.length - 1);
@@ -52,7 +55,7 @@ export function nameKey(name) {
 export function toPlaylistItem(item) {
   if (!isRecord(item) || !isValidVideoId(item.id)) return null;
   const title = cleanText(item.title, MAX_TITLE_LENGTH);
-  return { id: item.id, title: title === '' ? item.id : title, channel: cleanText(item.channel, MAX_TITLE_LENGTH) };
+  return withKind({ id: item.id, title: title === '' ? item.id : title, channel: cleanText(item.channel, MAX_TITLE_LENGTH) }, item.kind);
 }
 /**
  * Brano da dati non fidati (file importato, localStorage): rigoroso.
@@ -63,10 +66,11 @@ export function parseStoredItem(raw) {
   const id = own(raw, 'id');
   const title = own(raw, 'title');
   const channel = own(raw, 'channel');
+  const kind = own(raw, 'kind');
   if (!isValidVideoId(id) || typeof title !== 'string') return null;
   if (channel !== undefined && typeof channel !== 'string') return null;
   const cleanTitle = cleanText(title, MAX_TITLE_LENGTH);
-  return { id, title: cleanTitle === '' ? id : cleanTitle, channel: cleanText(channel, MAX_TITLE_LENGTH) };
+  return withKind({ id, title: cleanTitle === '' ? id : cleanTitle, channel: cleanText(channel, MAX_TITLE_LENGTH) }, kind);
 }
 function parseItems(rawItems, max) {
   const seen = new Set();
@@ -187,14 +191,54 @@ export function deletePlaylist(state, id) {
   return { ok: true, state: withPlaylists(playlists), removed, index };
 }
 /**
- * Aggiunge playlist già pulite (da un import) in fondo, fino al limite.
+ * Ricostruisce playlist già pulite (da un import) ricontrollando id, nome e brani: oggetti nuovi,
+ * nome valido e unico (con suffisso se serve), id conforme e unico (altrimenti ne nasce uno nuovo).
+ * `base` sono le playlist già presenti. Esito: { accepted, overflow, invalid }.
+ */
+function revalidate(base, candidates) {
+  const taken = new Set(base.map((playlist) => nameKey(playlist.name)));
+  const used = new Set(base.map((playlist) => playlist.id));
+  const accepted = [];
+  let overflow = 0;
+  let invalid = 0;
+  for (const candidate of candidates) {
+    const rawName = isRecord(candidate) ? own(candidate, 'name') : undefined;
+    const name = typeof rawName === 'string' ? cleanText(rawName, MAX_PLAYLIST_NAME_LENGTH) : '';
+    if (name === '') {
+      invalid += 1;
+      continue;
+    }
+    if (base.length + accepted.length >= MAX_PLAYLISTS) {
+      overflow += 1;
+      continue;
+    }
+    const finalName = uniqueName(name, taken);
+    taken.add(nameKey(finalName));
+    const rawId = own(candidate, 'id');
+    let id = typeof rawId === 'string' && PLAYLIST_ID_LOCAL_PATTERN.test(rawId) && !used.has(rawId) ? rawId : null;
+    if (id === null) id = freshId({ playlists: base.concat(accepted) }, generateId);
+    used.add(id);
+    const rawItems = own(candidate, 'items');
+    accepted.push({ id, name: finalName, items: cleanItems(Array.isArray(rawItems) ? rawItems : []) });
+  }
+  return { accepted, overflow, invalid };
+}
+/**
+ * Aggiunge in fondo playlist già pulite (da un import), fino al limite, ricontrollandole.
  * Esito: { state, added: n, overflow: n }.
  */
 export function appendPlaylists(state, playlists) {
-  const room = Math.max(0, MAX_PLAYLISTS - state.playlists.length);
-  const accepted = playlists.slice(0, room);
-  if (accepted.length === 0) return { state, added: 0, overflow: playlists.length };
-  return { state: withPlaylists(state.playlists.concat(accepted)), added: accepted.length, overflow: playlists.length - accepted.length };
+  const { accepted, overflow } = revalidate(state.playlists, playlists);
+  if (accepted.length === 0) return { state, added: 0, overflow };
+  return { state: withPlaylists(state.playlists.concat(accepted)), added: accepted.length, overflow };
+}
+/**
+ * Sostituisce tutte le playlist con quelle date (già pulite, ricontrollate).
+ * Esito: { state, added: n, overflow: n, replaced: n } dove `replaced` sono quelle che c'erano.
+ */
+export function replacePlaylists(state, playlists) {
+  const { accepted, overflow } = revalidate([], playlists);
+  return { state: withPlaylists(accepted), added: accepted.length, overflow, replaced: state.playlists.length };
 }
 /* ---------- brani di una playlist (riusa le funzioni di queue.js) ---------- */
 const asList = (items) => ({ items, index: -1 });
@@ -228,6 +272,17 @@ export function moveTrack(state, id, from, to) {
   if (moved === list) return { ok: false, reason: 'position' };
   return { ok: true, state: withItems(state, playlist, moved.items) };
 }
+/** Cambia il tipo ('video' | 'episode') di un brano. Esito: { ok: true, state } oppure { ok: false, reason: 'not-found' | 'position' }. */
+export function setTrackKind(state, id, itemId, kind) {
+  const playlist = getPlaylist(state, id);
+  if (playlist === null) return { ok: false, reason: 'not-found' };
+  const position = playlist.items.findIndex((item) => item.id === itemId);
+  if (position < 0) return { ok: false, reason: 'position' };
+  if (normalizeKind(playlist.items[position].kind) === normalizeKind(kind)) return { ok: true, state };
+  const items = playlist.items.slice();
+  items[position] = withKind({ id: items[position].id, title: items[position].title, channel: items[position].channel }, kind);
+  return { ok: true, state: withItems(state, playlist, items) };
+}
 /* ---------- salvataggio ---------- */
 export function serializePlaylists(state) {
   return {
@@ -235,7 +290,7 @@ export function serializePlaylists(state) {
     playlists: state.playlists.map((playlist) => ({
       id: playlist.id,
       name: playlist.name,
-      items: playlist.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel })),
+      items: playlist.items.map((item) => withKind({ id: item.id, title: item.title, channel: item.channel }, item.kind)),
     })),
   };
 }

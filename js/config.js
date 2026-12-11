@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
@@ -6,6 +6,8 @@ export const STORAGE_KEYS = Object.freeze({
   cache: 'myMPlayer.cache',
   queue: 'myMPlayer.queue',
   playlists: 'myMPlayer.playlists',
+  progress: 'myMPlayer.progress',
+  rate: 'myMPlayer.rate',
 });
 
 export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;
@@ -64,9 +66,14 @@ export const PLAYLIST_ID_LOCAL_PATTERN = /^[\w-]{1,40}$/;
 export const EXPORT_APP_NAME = 'myMPlayer';
 export const EXPORT_FORMAT_VERSION = 1;
 export const EXPORT_FILE_PREFIX = 'myMPlayer-playlist';
+export const ITEM_KINDS = Object.freeze(['video', 'episode']);
 export const EXPORT_ITEM_KIND = 'video';
+export const EPISODE_KIND = 'episode';
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 export const EXPORT_URL_REVOKE_MS = 30000;
+export const EXPORT_BLOB_TYPE = 'application/json;charset=utf-8';
+export const DEFAULT_DOWNLOAD_NAME = 'myMPlayer-export.json';
+export const MAX_DOWNLOAD_NAME_LENGTH = 100;
 export const MAX_QUERY_LENGTH = 100;
 
 export const SEARCH_KINDS = Object.freeze({
@@ -89,3 +96,19 @@ export const CACHE_LIMITS = Object.freeze({
 export const TOAST_MS = 6000;
 export const UNDO_CLEAR_MS = 8000;
 export const KEY_HELP_URL = 'https://developers.google.com/youtube/registering_an_application';
+export const PROGRESS_STORAGE_VERSION = 1;
+export const MAX_PROGRESS_ENTRIES = 500;
+export const MAX_PROGRESS_SECONDS = 100 * 60 * 60;
+// Sotto questa posizione un episodio riparte dall'inizio.
+export const RESUME_MIN_SECONDS = 10;
+// Un episodio è "ascoltato" oltre questa quota della durata, oppure negli ultimi secondi (solo se è abbastanza lungo).
+export const LISTENED_RATIO = 0.95;
+export const LISTENED_TAIL_SECONDS = 30;
+export const LISTENED_TAIL_MIN_DURATION = 120;
+// Intervallo del solo salvataggio della posizione mentre suona: non decide mai il cambio brano.
+export const PROGRESS_SAVE_MS = 10000;
+export const SEEK_BACK_SECONDS = 15;
+export const SEEK_FORWARD_SECONDS = 30;
+export const DEFAULT_PLAYBACK_RATES = Object.freeze([0.75, 1, 1.25, 1.5, 1.75, 2]);
+export const DEFAULT_PLAYBACK_RATE = 1;
+export const RATE_APPLY_ATTEMPTS = 3;

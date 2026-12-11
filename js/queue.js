@@ -1,4 +1,5 @@
 import { MAX_QUEUE_LENGTH, MAX_TITLE_LENGTH, QUEUE_STORAGE_VERSION, RESTART_THRESHOLD_SECONDS } from './config.js';
+import { withKind } from './kind.js';
 import { isValidVideoId } from './url.js';
 
 /**
@@ -17,6 +18,7 @@ function clean(value, fallback) {
 }
 function cleanItem(item) {
   const result = { id: item.id, title: clean(item.title, item.id), channel: clean(item.channel, '') };
+  withKind(result, item.kind);
   if (item.unplayable === true) result.unplayable = true;
   return result;
 }
@@ -216,6 +218,16 @@ export function markUnplayable(queue, id, value = true) {
   if (index < 0 || (queue.items[index].unplayable === true) === value) return queue;
   const items = queue.items.slice();
   items[index] = cleanItem({ ...items[index], unplayable: value });
+  return { items, index: queue.index };
+}
+/** Cambia il tipo di un brano ('video' | 'episode'). Gli altri valori valgono 'video'. */
+export function setKind(queue, id, kind) {
+  const index = queue.items.findIndex((item) => item.id === id);
+  if (index < 0) return queue;
+  const wanted = kind === 'episode' ? 'episode' : 'video';
+  if ((queue.items[index].kind ?? 'video') === wanted) return queue;
+  const items = queue.items.slice();
+  items[index] = cleanItem({ ...items[index], kind: wanted });
   return { items, index: queue.index };
 }
 /** Primo brano dopo `from` non segnato come non riproducibile, oppure -1. */

@@ -42,7 +42,8 @@ const state = {
 };
 
 const activeKind = () => (state.tab === 'music' ? 'music' : state.sub);
-const toTrack = (item) => ({ id: item.id, title: item.title, channel: item.channel });
+// Dalla scheda Podcast (episodi e dettaglio di una serie) i brani sono episodi; da Musica e dai link incollati sono video.
+const toTrack = (item) => ({ id: item.id, title: item.title, channel: item.channel, kind: state.tab === 'podcast' ? 'episode' : 'video' });
 
 function block(text, children = [], urgent = false) {
   return el('div', { class: 'block', attrs: urgent ? { role: 'alert' } : {} }, [el('p', { text }), ...children]);
@@ -177,12 +178,31 @@ function mount(outlet, ctx) {
     return block(message, [retryButton(() => runSearch(kind, state.submitted))], true);
   }
 
+  function toggleListened(item) {
+    const track = toTrack(item);
+    if (ctx.progress.isListened(item.id)) {
+      ctx.progress.remove(item.id);
+      ctx.announce(`${track.title}: da ascoltare`);
+    } else {
+      ctx.progress.markListened(track);
+      ctx.announce(`${track.title}: ascoltato`);
+    }
+    paint();
+    for (const row of panel.querySelectorAll('.row')) {
+      if (row.dataset.id === item.id) row.querySelector('[data-action="listened"]')?.focus();
+    }
+  }
   function trackHandlers() {
-    return {
+    const handlers = {
       onPlay: (item) => ctx.playNow(toTrack(item)),
       onAdd: (item) => ctx.addToQueue([toTrack(item)]),
       createPicker: (item, close) => createPlaylistPicker(ctx, toTrack(item), close),
     };
+    if (state.tab === 'podcast') {
+      handlers.isListened = (item) => ctx.progress.isListened(item.id);
+      handlers.onToggleListened = toggleListened;
+    }
+    return handlers;
   }
   function seriesView() {
     const s = state.series;
@@ -347,8 +367,13 @@ function mount(outlet, ctx) {
 
   repaint = paint;
   selectKind();
+  // Un episodio che diventa "ascoltato" mentre suona (o da Libreria) si aggiorna anche qui, se la lista è visibile.
+  const stopProgress = ctx.progress.subscribe(() => {
+    if (state.tab === 'podcast' && !panel.querySelector('.picker') && !panel.contains(document.activeElement)) paint();
+  });
   return () => {
     repaint = null;
+    stopProgress();
   };
 }
 

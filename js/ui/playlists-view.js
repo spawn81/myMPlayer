@@ -1,9 +1,10 @@
 import { MAX_IMPORT_BYTES } from '../config.js';
+import { createLatest } from '../latest.js';
 import { exportFileName, parseImport, planImport, serializeExport } from '../playlist-io.js';
 import { downloadText } from './download.js';
 import { el, icon, iconButton, uniqueId } from './dom.js';
-import { importErrorMessage, importPreviewMessage, importResultMessage, nameErrorMessage, PLAYLIST_MESSAGES, playlistCount, quoted, trackCount } from './messages.js';
-import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, reportSave, showFieldError } from './playlist-forms.js';
+import { importErrorMessage, importPreviewMessage, importReplaceConfirmMessage, importReplaceResultMessage, importResultMessage, nameErrorMessage, PLAYLIST_MESSAGES, playlistCount, quoted, trackCount } from './messages.js';
+import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, offerUndo, reportSave, showFieldError } from './playlist-forms.js';
 /**
  * Elenco delle playlist (Libreria > Playlist): crea, rinomina, elimina con conferma
  * in linea e Annulla, esporta e importa JSON. Restituisce la funzione che toglie gli ascoltatori.
@@ -12,7 +13,8 @@ export function mountPlaylists(container, ctx) {
   const store = ctx.playlists;
   const ui = { creating: false, menu: null, renaming: null, deleting: null };
   let wantFocus = null;
-  let pending = null; // { result } dopo la scelta di un file valido, in attesa di Unisci o Annulla
+  let pending = null; // { result } dopo la scelta di un file valido, in attesa di Unisci, Salta, Sostituisci o Annulla
+  const selection = createLatest(); // vince l'ultimo file scelto: una lettura più lenta di un file precedente non conta
   /* ---------- struttura ---------- */
   const count = el('p', { class: 'hint', attrs: { id: uniqueId('playlist-count') } });
   const newButton = el('button', { class: 'btn', text: 'Nuova playlist', attrs: { type: 'button', 'aria-expanded': 'false', 'data-focus': 'new' } });
@@ -214,6 +216,7 @@ export function mountPlaylists(container, ctx) {
     }
   }
   function resetImport(focusKey = null) {
+    selection.cancel();
     pending = null;
     fileInput.value = '';
     setFileError(null);
@@ -238,11 +241,48 @@ export function mountPlaylists(container, ctx) {
     wantFocus = 'fallback';
     paintList();
   }
-  function paintImportSummary() {
+  function finishReplace() {
+    const { result } = pending;
+    const plan = planImport(store.get(), result.playlists, { mode: 'replace' });
+    const saved = store.replaceAll(plan.playlists);
+    if (!saved.ok) {
+      ctx.toast(nameErrorMessage(saved.reason), { urgent: true });
+      return;
+    }
+    reportSave(ctx, saved);
+    resetImport();
+    wantFocus = 'fallback';
+    paintList();
+    offerUndo(ctx, saved, importReplaceResultMessage(plan, result.stats));
+  }
+  function paintReplaceConfirm() {
+    const yes = el('button', { class: 'btn btn--danger', text: 'Sostituisci tutto', attrs: { type: 'button' } });
+    const no = el('button', { class: 'btn', text: 'Annulla', attrs: { type: 'button', 'data-focus': 'cancel-replace' } });
+    yes.addEventListener('click', finishReplace);
+    no.addEventListener('click', () => {
+      paintImportSummary('import-replace');
+      ctx.announce('Operazione annullata');
+    });
+    no.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      no.click();
+    });
+    importSlot.replaceChildren(
+      el('div', { class: 'row__confirm', attrs: { role: 'group', 'aria-label': 'Conferma sostituzione' } }, [
+        el('p', { text: importReplaceConfirmMessage(store.get().playlists.length) }),
+        el('div', { class: 'button-row' }, [yes, no]),
+      ]),
+    );
+    no.focus();
+  }
+  function paintImportSummary(focusKey = 'import-merge') {
     const merge = el('button', { class: 'btn btn--primary', text: 'Unisci', attrs: { type: 'button', 'data-focus': 'import-merge' } });
     const skip = el('button', { class: 'btn', text: 'Salta i nomi già presenti', attrs: { type: 'button' } });
+    const replace = el('button', { class: 'btn btn--danger', text: 'Sostituisci tutto…', attrs: { type: 'button', 'data-focus': 'import-replace' } });
     const cancel = el('button', { class: 'btn', text: 'Annulla', attrs: { type: 'button' } });
     merge.addEventListener('click', () => finishImport('merge'));
+    replace.addEventListener('click', paintReplaceConfirm);
     skip.addEventListener('click', () => finishImport('skip'));
     cancel.addEventListener('click', () => {
       resetImport('file');
@@ -251,14 +291,15 @@ export function mountPlaylists(container, ctx) {
     importSlot.replaceChildren(
       el('div', { class: 'row__confirm', attrs: { role: 'group', 'aria-label': 'Riepilogo importazione' } }, [
         el('p', { text: importPreviewMessage(pending.result.stats) }),
-        el('p', { class: 'hint', text: 'Con Unisci, i nomi uguali a playlist già presenti diventano «Nome (2)». Le playlist esistenti non cambiano.' }),
-        el('div', { class: 'button-row' }, [merge, skip, cancel]),
+        el('p', { class: 'hint', text: 'Con Unisci, i nomi uguali a playlist già presenti diventano «Nome (2)». Le playlist esistenti non cambiano. Con Sostituisci tutto le playlist attuali vengono tolte (puoi annullare per qualche secondo).' }),
+        el('div', { class: 'button-row' }, store.get().playlists.length > 0 ? [merge, skip, replace, cancel] : [merge, skip, cancel]),
       ]),
     );
-    merge.focus();
+    importSlot.querySelector(`[data-focus="${focusKey}"]`)?.focus();
   }
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
+    const token = selection.next();
     resetImportKeepInput();
     if (!file) return;
     if (file.size > MAX_IMPORT_BYTES) {
@@ -270,9 +311,10 @@ export function mountPlaylists(container, ctx) {
     try {
       text = await file.text();
     } catch {
-      setFileError('read');
+      if (selection.isCurrent(token)) setFileError('read');
       return;
     }
+    if (!selection.isCurrent(token)) return;
     const result = parseImport(text);
     if (!result.ok) {
       setFileError(result.reason);
@@ -289,10 +331,14 @@ export function mountPlaylists(container, ctx) {
   /* ---------- avvio ---------- */
   paintCreate();
   paintList();
-  return store.subscribe(() => {
+  const stop = store.subscribe(() => {
     for (const key of ['menu', 'renaming', 'deleting']) {
       if (ui[key] !== null && store.find(ui[key]) === null) ui[key] = null;
     }
     paintList();
   });
+  return () => {
+    selection.cancel();
+    stop();
+  };
 }

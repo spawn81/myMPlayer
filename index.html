@@ -30,6 +30,7 @@
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
   <symbol id="i-list-plus" viewBox="0 0 24 24"><path d="M4 7h11M4 12h7M4 17h7M17 13v6M14 16h6"/></symbol>
   <symbol id="i-playlist" viewBox="0 0 24 24"><path d="M4 7h11M4 12h7M4 17h5M19 16V6l-3 1"/><circle cx="17" cy="16" r="2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
 </svg>
 
@@ -69,6 +70,11 @@
     <span class="mini__time" id="mini-elapsed">—:—</span>
     <input class="seek" id="mini-seek" type="range" min="0" max="0" step="1" value="0" aria-label="Posizione" disabled>
     <span class="mini__time" id="mini-total">—:—</span>
+  </div>
+  <div class="mini__extra" id="mini-podcast" role="group" aria-label="Controlli podcast" hidden>
+    <button type="button" class="btn" id="mini-back" disabled>−15 s</button>
+    <button type="button" class="btn" id="mini-forward" disabled>+30 s</button>
+    <button type="button" class="btn" id="mini-rate" disabled>1×</button>
   </div>
 </section>
 

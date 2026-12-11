@@ -1,5 +1,5 @@
 import { safeThumbnailUrl, thumbnailUrl } from '../url.js';
-import { el } from './dom.js';
+import { el, icon } from './dom.js';
 
 const SKELETON_ROWS = 5;
 const COVER_WIDTH = 80;
@@ -27,7 +27,9 @@ function cover(item) {
  * Con `createPicker(item, close)` ogni video ha anche "Aggiungi a playlist": il pannello
  * restituito si apre in linea sotto la riga (uno alla volta) e `close()` lo richiude
  * riportando il focus sul pulsante.
- * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close) }.
+ * Per gli episodi, `isListened(item)` mostra il segno "Ascoltato" (icona e testo) e `onToggleListened(item)` aggiunge
+ * il pulsante "Segna come ascoltato" / "Segna come da ascoltare" (data-action="listened", per ritrovare il focus dopo il ridisegno).
+ * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close), isListened?(item), onToggleListened?(item) }.
  */
 export function renderTrackList(items, handlers) {
   const list = el('ul', { class: 'rows card' });
@@ -42,9 +44,12 @@ export function renderTrackList(items, handlers) {
   }
   for (const item of items) {
     const isSeries = item.kind === 'playlist';
-    const meta = item.channel === '' ? [] : [el('span', { class: 'row__meta', text: item.channel })];
+    const listened = !isSeries && handlers.isListened?.(item) === true;
+    const meta = [];
+    if (listened) meta.push(el('span', { class: 'row__flag row__flag--ok' }, [icon('check'), el('span', { text: 'Ascoltato' })]));
+    if (item.channel !== '') meta.push(el('span', { class: 'row__meta', text: item.channel }));
     const details = [cover(item), el('span', { class: 'row__text' }, [el('span', { class: 'row__title', text: item.title }), ...meta])];
-    const context = `«${item.title}»${item.channel ? `, ${item.channel}` : ''}`;
+    const context = `«${item.title}»${item.channel ? `, ${item.channel}` : ''}${listened ? '. Ascoltato' : ''}`;
     if (isSeries) {
       const open = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Apri la serie ${context}` } }, details);
       open.addEventListener('click', () => handlers.onOpen(item));
@@ -58,6 +63,12 @@ export function renderTrackList(items, handlers) {
     const add = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'button', 'aria-label': `Aggiungi in coda ${context}` } });
     add.addEventListener('click', () => handlers.onAdd(item));
     const buttons = [play, add];
+    if (handlers.onToggleListened) {
+      const label = listened ? 'Segna come da ascoltare' : 'Segna come ascoltato';
+      const toggle = el('button', { class: 'btn', text: label, attrs: { type: 'button', 'aria-label': `${label}: «${item.title}»`, 'data-action': 'listened' } });
+      toggle.addEventListener('click', () => handlers.onToggleListened(item));
+      buttons.push(toggle);
+    }
     const li = el('li', { class: 'row', attrs: { 'data-id': item.id } }, [tap]);
     if (handlers.createPicker) {
       const toPlaylist = el('button', { class: 'btn', text: 'Aggiungi a playlist', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': `Aggiungi a playlist ${context}` } });

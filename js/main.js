@@ -1,11 +1,25 @@
-import { MAX_QUEUE_LENGTH, PLAYER_STATE, PROGRESS_REFRESH_MS, REFERER_ERROR_CODE, STORAGE_KEYS, UNDO_CLEAR_MS, UNPLAYABLE_ERROR_CODES } from './config.js';
-import { setupMediaSession, updateMediaSession } from './media-session.js';
+import {
+  MAX_QUEUE_LENGTH,
+  PLAYER_STATE,
+  PROGRESS_REFRESH_MS,
+  PROGRESS_SAVE_MS,
+  RATE_APPLY_ATTEMPTS,
+  REFERER_ERROR_CODE,
+  STORAGE_KEYS,
+  UNDO_CLEAR_MS,
+  UNPLAYABLE_ERROR_CODES,
+} from './config.js';
+import { isEpisode } from './kind.js';
+import { setupMediaSession, updateMediaSession, updatePositionState } from './media-session.js';
 import { createPlaylistStore } from './playlist-store.js';
+import { clampSeek, nextRate, normalizeRate, rateOptions } from './progress.js';
+import { createProgressStore } from './progress-store.js';
 import * as queueOps from './queue.js';
 import * as storage from './storage.js';
 import { createPlayer } from './youtube-player.js';
 import { createFeedback } from './ui/toast.js';
 import { libraryRoute } from './ui/library-screen.js';
+import { formatTime } from './ui/dom.js';
 import { addResultMessage, MESSAGES, playAllMessage, queueFullMessage } from './ui/messages.js';
 import { createMiniPlayer } from './ui/mini-player.js';
 import { createRouter } from './ui/router.js';
@@ -20,6 +34,10 @@ const playlists = createPlaylistStore({
   read: () => storage.readJson(STORAGE_KEYS.playlists, isObject, null),
   write: (data) => storage.writeJson(STORAGE_KEYS.playlists, data),
 });
+const progress = createProgressStore({
+  read: () => storage.readJson(STORAGE_KEYS.progress, isObject, null),
+  write: (data) => storage.writeJson(STORAGE_KEYS.progress, data),
+});
 let queue = queueOps.restoreQueue(storage.readJson(STORAGE_KEYS.queue, isObject, null));
 let player = null;
 let playing = false;
@@ -31,9 +49,16 @@ let playerIds = [];
 let staleId = null;
 // Indice (nella coda) del brano non riproducibile già saltato: evita di saltarlo due volte.
 let skippedFrom = -1;
-// Secondo con cui è stata caricata l'ultima playlist: serve se il player non ha ancora una posizione propria (stato "pronto").
-let positionHint = 0;
+// Secondo con cui è stata caricata l'ultima playlist, valido per il video `id`: serve se il player non ha ancora una posizione propria (stato "pronto").
+let hint = { id: null, seconds: 0 };
 let ticker = 0;
+// Timer del solo salvataggio della posizione degli episodi: non decide mai il cambio brano.
+let saveTimer = 0;
+// Velocità degli episodi scelta dall'utente (la musica è sempre a 1×). `rateWanted`: la velocità va verificata e, se serve, riapplicata.
+let preferredRate = storage.readJson(STORAGE_KEYS.rate, (value) => typeof value === 'number', 1);
+let rateWanted = false;
+let rateAttempts = 0;
+let rateKey = '';
 // Annulla dello svuotamento: { toast, queue } finché la coda non cambia.
 let undoClear = null;
 const listeners = new Set();
@@ -44,24 +69,155 @@ const mini = createMiniPlayer({
     if (player.isPlaying()) player.pause();
     else player.play();
   },
-  next: () => {
-    if (player && queueOps.hasNext(queue)) player.next();
-  },
+  next: () => goNext(),
   previous: () => goPrevious(),
   seek: (seconds) => player?.seek(seconds),
+  skip: (delta) => skip(delta),
+  cycleRate: () => cycleRate(),
 });
+const hintFor = (id) => (hint.id === id ? hint.seconds : 0);
+const isSettled = () => {
+  const state = player.state();
+  return state === PLAYER_STATE.PLAYING || state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.BUFFERING;
+};
+/** Brano della coda su cui si trova davvero il player (per id del video), altrimenti il brano corrente. */
+function activeItem() {
+  const current = queueOps.currentItem(queue);
+  if (!player) return current;
+  const id = player.videoData().id;
+  if (id === '' || id === staleId) return current;
+  return queue.items.find((item) => item.id === id) ?? current;
+}
+/** Un salto verso un brano: un episodio con posizione salvata si avvia con loadPlaylist(secondi), il resto lo fa il player. */
+function stepTo(index, viaPlayer) {
+  const target = queue.items[index];
+  if (target !== undefined && isEpisode(target) && target.unplayable !== true && progress.resumeAt(target.id) > 0) playQueueAt(index);
+  else viaPlayer();
+}
+function goNext() {
+  if (!player || !queueOps.hasNext(queue)) return;
+  saveProgress();
+  stepTo(queue.index + 1, () => player.next());
+}
 function goPrevious() {
   if (!player) return;
-  if (queueOps.previousAction(queue, player.currentTime()) === 'restart') player.seek(0);
-  else player.previous();
+  if (queueOps.previousAction(queue, player.currentTime()) === 'restart') {
+    player.seek(0);
+    return;
+  }
+  saveProgress();
+  stepTo(queue.index - 1, () => player.previous());
 }
 function refreshProgress() {
-  if (player) mini.setProgress(player.currentTime(), player.duration());
+  if (!player) return;
+  const item = queueOps.currentItem(queue);
+  const saved = item !== null && isEpisode(item) ? progress.entry(item.id) : null;
+  const position = isSettled() ? player.currentTime() : hintFor(item?.id ?? null);
+  mini.setProgress(position, player.duration() || saved?.duration || 0);
+}
+/** Posizione per Media Session (notifica, schermata di blocco): solo episodi, aggiornata a ogni evento, non da un timer. */
+function publishPosition() {
+  if (!player) return;
+  const item = queueOps.currentItem(queue);
+  if (item === null || !isEpisode(item)) return;
+  updatePositionState(isSettled() ? player.currentTime() : hintFor(item.id), player.duration(), player.rate());
+}
+/* ---------- episodi: posizione salvata, ascoltati ---------- */
+/** Salva posizione e durata dell'episodio su cui è il player (mai di un brano 'video'). */
+function saveProgress() {
+  if (!player || !isSettled()) return;
+  const item = activeItem();
+  if (item === null || !isEpisode(item)) return;
+  progress.record(item, player.currentTime(), player.duration());
+}
+function finishEpisode() {
+  const item = activeItem();
+  if (item !== null && isEpisode(item)) progress.markListened(item, player.duration());
+}
+function updateSaveTimer() {
+  clearInterval(saveTimer);
+  saveTimer = 0;
+  if (playing) saveTimer = setInterval(saveProgress, PROGRESS_SAVE_MS);
+}
+/** Porta l'episodio in `target` secondi (già limitati a 0..durata) e aggiorna barra, Media Session e annuncio. */
+function moveTo(item, target, duration) {
+  player.seek(target);
+  hint = { id: item.id, seconds: Math.floor(target) };
+  mini.setProgress(target, duration);
+  updatePositionState(target, duration, player.rate());
+  feedback.announce(`${formatTime(target)}${duration > 0 ? ` di ${formatTime(duration)}` : ''}`);
+}
+function episodeContext() {
+  if (!player) return null;
+  const item = activeItem();
+  if (item === null || !isEpisode(item)) return null;
+  return {
+    item,
+    position: isSettled() ? player.currentTime() : hintFor(item.id),
+    duration: player.duration() || progress.entry(item.id)?.duration || 0,
+  };
+}
+/** Salto relativo (-15 s, +30 s) con limiti 0..durata. */
+function skip(delta) {
+  const now = episodeContext();
+  if (now !== null) moveTo(now.item, clampSeek(now.position, delta, now.duration), now.duration);
+}
+/** Salto a una posizione assoluta (Media Session `seekto`). */
+function seekTo(seconds) {
+  const now = episodeContext();
+  if (now !== null) moveTo(now.item, clampSeek(0, seconds, now.duration), now.duration);
+}
+/* ---------- velocità ---------- */
+function desiredRate() {
+  const item = activeItem();
+  if (item === null || !isEpisode(item)) return 1;
+  return normalizeRate(preferredRate, rateOptions(player.rates()));
+}
+/** Porta il player alla velocità voluta (episodi: la scelta salvata; musica: 1×); ritenta poche volte, perché il player può ignorare o resettare il comando. */
+function ensureRate() {
+  if (!player) return;
+  const actual = player.rate();
+  mini.setRate(actual);
+  if (!rateWanted) return;
+  const wanted = desiredRate();
+  if (actual === wanted) {
+    rateWanted = false;
+    return;
+  }
+  if (rateAttempts >= RATE_APPLY_ATTEMPTS) {
+    rateWanted = false;
+    return;
+  }
+  rateAttempts += 1;
+  player.setRate(wanted);
+}
+function wantRate() {
+  rateWanted = true;
+  rateAttempts = 0;
+  ensureRate();
+}
+function cycleRate() {
+  if (!player) return;
+  const options = rateOptions(player.rates());
+  preferredRate = nextRate(normalizeRate(player.rate(), options), options);
+  storage.writeJson(STORAGE_KEYS.rate, preferredRate);
+  wantRate();
+  feedback.announce(`Velocità ${String(preferredRate).replace('.', ',')}×`);
+}
+function onPlaybackRateChange() {
+  ensureRate();
+  publishPosition();
 }
 function render() {
   const item = queueOps.currentItem(queue);
-  mini.render({ item, playing, ready: player !== null, hasNext: queueOps.hasNext(queue) });
+  const episode = item !== null && isEpisode(item);
+  mini.render({ item, playing, ready: player !== null, hasNext: queueOps.hasNext(queue), episode });
   updateMediaSession(item, playing);
+  const key = `${item?.id ?? ''}|${episode}`;
+  if (key !== rateKey) {
+    rateKey = key;
+    if (player) wantRate();
+  }
   for (const listener of listeners) listener();
 }
 function persistQueue() {
@@ -108,15 +264,38 @@ function alignPlayer(mode, fromId) {
   const play = mode === 'play' || (mode === 'keep' && player.isActive());
   const state = player.state();
   const settled = state === PLAYER_STATE.PLAYING || state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.BUFFERING;
-  const seconds = mode === 'keep' && sameVideo ? Math.floor(settled ? player.currentTime() : positionHint) : 0;
-  positionHint = seconds;
+  const continues = mode === 'keep' && sameVideo;
+  // Un episodio che parte (o torna pronto) riprende dalla posizione salvata; lo stesso video che continua resta dov'è.
+  const resume = !continues && isEpisode(item) ? progress.resumeAt(item.id) : 0;
+  const seconds = continues ? Math.floor(settled ? player.currentTime() : hintFor(item.id)) : resume;
+  hint = { id: item.id, seconds };
   staleId = sameVideo ? null : fromId;
   intent = play;
   if (play) player.load(ids, queue.index, seconds);
   else player.cue(ids, queue.index, seconds);
+  wantRate();
+  if (play && resume > 0) announceResume(item, resume);
+}
+/** "Riprendi da 12:34" con la possibilità di ricominciare dall'inizio (seekTo sullo stesso video: il cambio brano non passa dalla pagina). */
+function announceResume(item, seconds) {
+  feedback.toast(`Riprendi da ${formatTime(seconds)}`, {
+    action: {
+      label: "Dall'inizio",
+      onAction: () => {
+        progress.reset(item.id);
+        if (!player || queueOps.currentItem(queue)?.id !== item.id) return;
+        player.seek(0);
+        hint = { id: item.id, seconds: 0 };
+        refreshProgress();
+        publishPosition();
+        feedback.announce("Riparto dall'inizio");
+      },
+    },
+  });
 }
 /** Applica una nuova coda: salva, riallinea il player (una sola volta) e ridisegna. */
 function commit(next, { mode = 'keep', fromId = queueOps.currentItem(queue)?.id ?? null } = {}) {
+  saveProgress();
   invalidateUndo();
   queue = next;
   persistQueue();
@@ -132,6 +311,8 @@ function syncCurrentTrack() {
   setQueue(queueOps.updateItem(found, data.id, { title: data.title, channel: data.author }));
 }
 function onStateChange(state) {
+  if (state === PLAYER_STATE.PAUSED) saveProgress();
+  else if (state === PLAYER_STATE.ENDED) finishEpisode();
   playing = state === PLAYER_STATE.PLAYING;
   if (playing || state === PLAYER_STATE.BUFFERING) intent = true;
   else if (state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.CUED) intent = false;
@@ -139,7 +320,10 @@ function onStateChange(state) {
   syncCurrentTrack();
   render();
   updateTicker();
+  updateSaveTimer();
+  ensureRate();
   refreshProgress();
+  publishPosition();
 }
 /** Posizione nella coda del video su cui il player è fermo, dall'indice reale della sua playlist. */
 function failingIndex() {
@@ -201,17 +385,27 @@ function playQueueAt(index) {
   const target = queueOps.setCurrentIndex(queue, index);
   commit(queueOps.markUnplayable(target, queue.items[index].id, false), { mode: 'play' });
 }
+/** Un brano che arriva da Podcast e che in coda c'è già come 'video' diventa episodio (mai il contrario). */
+function markEpisodes(items) {
+  let next = queue;
+  for (const item of items) {
+    if (isEpisode(item)) next = queueOps.setKind(next, item.id, 'episode');
+  }
+  setQueue(next);
+}
 const ctx = {
   toast: feedback.toast,
   announce: feedback.announce,
   getQueue: () => queue,
   playlists,
+  progress,
   subscribe(listener) {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
   /** Aggiunge in fondo alla coda (senza duplicati, con limite). Restituisce l'esito di addItems. */
   addToQueue(items) {
+    markEpisodes(items);
     const result = queueOps.addItems(queue, items);
     if (result.added.length > 0) commit(result.queue);
     if (items.length > 0) feedback.toast(addResultMessage(result, items[0]));
@@ -220,6 +414,7 @@ const ctx = {
   /** Riproduce ora: mette il brano subito dopo quello corrente (o ci passa, se già in coda). */
   playNow(item) {
     if (!requirePlayer()) return false;
+    markEpisodes([item]);
     const result = queueOps.playItem(queue, item);
     if (result.status === 'invalid') return false;
     if (result.status === 'full') {
@@ -242,6 +437,7 @@ const ctx = {
    */
   playAll(items) {
     if (!requirePlayer()) return null;
+    markEpisodes(items);
     const result = queueOps.insertManyAfterCurrent(queue, items);
     if (result.startId === null) {
       if (result.total > 0) feedback.toast(queueFullMessage(MAX_QUEUE_LENGTH));
@@ -288,6 +484,10 @@ const ctx = {
   updateTrack(id, patch) {
     setQueue(queueOps.updateItem(queue, id, patch));
   },
+  /** Segna un brano della coda come podcast ('episode') o musica ('video'). */
+  setKind(id, kind) {
+    setQueue(queueOps.setKind(queue, id, kind));
+  },
 };
 /* ---------- avvio del player ---------- */
 const slot = byId('player-slot');
@@ -300,7 +500,10 @@ function restorePlayerQueue() {
   if (queue.items.length === 0) return;
   playerIds = queueOps.idsOf(queue);
   intent = false;
-  player.cue(playerIds, queue.index, 0);
+  const item = queueOps.currentItem(queue);
+  const seconds = item !== null && isEpisode(item) ? progress.resumeAt(item.id) : 0;
+  hint = { id: item?.id ?? null, seconds };
+  player.cue(playerIds, queue.index, seconds);
 }
 async function startPlayer() {
   status.hidden = false;
@@ -311,10 +514,12 @@ async function startPlayer() {
       onStateChange,
       onError,
       onAutoplayBlocked: () => feedback.toast(MESSAGES.autoplayBlocked, { urgent: true }),
+      onPlaybackRateChange,
     });
     status.hidden = true;
     restorePlayerQueue();
     render();
+    wantRate();
   } catch {
     statusText.textContent = MESSAGES.playerFailed;
     retry.hidden = false;
@@ -323,9 +528,14 @@ async function startPlayer() {
 
 retry.addEventListener('click', startPlayer);
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveProgress();
   updateTicker();
-  if (!document.hidden) refreshProgress();
+  if (!document.hidden) {
+    refreshProgress();
+    publishPosition();
+  }
 });
+window.addEventListener('pagehide', saveProgress);
 byId('skip-link').addEventListener('click', (event) => {
   event.preventDefault();
   byId('main').focus();
@@ -334,10 +544,10 @@ byId('skip-link').addEventListener('click', (event) => {
 setupMediaSession({
   play: () => player?.play(),
   pause: () => player?.pause(),
-  next: () => {
-    if (player && queueOps.hasNext(queue)) player.next();
-  },
+  next: () => goNext(),
   previous: () => goPrevious(),
+  seekBy: (delta) => skip(delta),
+  seekTo: (seconds) => seekTo(seconds),
 });
 
 createRouter({
