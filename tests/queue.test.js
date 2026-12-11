@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { MAX_QUEUE_LENGTH, MAX_TITLE_LENGTH } from '../js/config.js';
 import {
-  addItems, clearQueue, createQueue, currentItem, hasNext, hasPrevious, idsOf, isFull, markUnplayable, moveDown, moveItem, moveUp,
+  addItems, clearQueue, createQueue, currentItem, hasNext, hasPrevious, idsOf, insertManyAfterCurrent, isFull, markUnplayable, moveDown, moveItem, moveUp,
   nextPlayableIndex, playItem, playNow, previousAction, removeAt, restoreQueue, serializeQueue, setCurrentById, setCurrentIndex, updateItem,
 } from '../js/queue.js';
 
@@ -295,4 +295,46 @@ test('sicurezza statica: nessun innerHTML, eval o console nei file sotto js/', (
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.equal(forbidden.test(text), false, file);
   }
+});
+test('insertManyAfterCurrent inserisce dopo il corrente in ordine e parte dal primo', () => {
+  const q = playNow(items, A);
+  const D = 'ddddddddddd';
+  const E = 'eeeeeeeeeee';
+  const r = insertManyAfterCurrent(q, [{ id: D, title: 'D' }, { id: E, title: 'E' }]);
+  assert.deepEqual(idsOf(r.queue), [A, D, E, B, C]);
+  assert.equal(r.queue.index, 1);
+  assert.equal(r.startId, D);
+  assert.equal(r.added.length, 2);
+  assert.equal(r.total, 2);
+});
+test('insertManyAfterCurrent salta duplicati, anche ripetuti nell\'elenco, e parte dal primo presente', () => {
+  const q = playNow(items, A);
+  const D = 'ddddddddddd';
+  const r = insertManyAfterCurrent(q, [{ id: C, title: 'C' }, { id: D, title: 'D' }, { id: D, title: 'D' }, { id: 'x' }]);
+  assert.deepEqual(idsOf(r.queue), [A, D, B, C]);
+  assert.equal(r.duplicates, 1);
+  assert.equal(r.total, 2);
+  assert.equal(currentItem(r.queue).id, C);
+});
+test('insertManyAfterCurrent rispetta il limite', () => {
+  const q = playNow(items, A);
+  const r = insertManyAfterCurrent(q, [{ id: 'ddddddddddd' }, { id: 'eeeeeeeeeee' }, { id: 'fffffffffff' }], 5);
+  assert.equal(r.queue.items.length, 5);
+  assert.equal(r.added.length, 2);
+  assert.equal(r.rejected, 1);
+  assert.equal(r.total, 3);
+});
+test('insertManyAfterCurrent con coda piena e nessun presente non cambia nulla', () => {
+  const q = playNow(items, A);
+  const r = insertManyAfterCurrent(q, [{ id: 'ddddddddddd' }], 3);
+  assert.equal(r.queue, q);
+  assert.equal(r.startId, null);
+  assert.equal(r.rejected, 1);
+});
+test('insertManyAfterCurrent su coda vuota parte da 0 e non modifica la coda originale', () => {
+  const q = createQueue();
+  const r = insertManyAfterCurrent(q, items);
+  assert.deepEqual(idsOf(r.queue), [A, B, C]);
+  assert.equal(r.queue.index, 0);
+  assert.deepEqual(q, { items: [], index: -1 });
 });

@@ -74,4 +74,5 @@ export const CACHE_LIMITS = Object.freeze({
 });
 
 export const TOAST_MS = 6000;
+export const UNDO_CLEAR_MS = 8000;
 export const KEY_HELP_URL = 'https://developers.google.com/youtube/registering_an_application';

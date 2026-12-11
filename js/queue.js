@@ -126,6 +126,43 @@ export function playItem(queue, item, max = MAX_QUEUE_LENGTH) {
   return { queue: { items, index: at }, status: 'inserted' };
 }
 /**
+ * "Riproduci tutti": mette gli elementi validi subito dopo il brano corrente,
+ * nell'ordine dato, saltando id già in coda o ripetuti nell'elenco, fino al
+ * limite. Il brano corrente diventa il primo elemento dell'elenco presente in
+ * coda (appena inserito o già esistente). Gli altri brani non si spostano.
+ * Risultato: { queue, added: [item], duplicates, rejected, total, startId }
+ * dove `total` sono gli elementi validi dell'elenco e `startId` è null se non c'è nulla da avviare.
+ */
+export function insertManyAfterCurrent(queue, items, max = MAX_QUEUE_LENGTH) {
+  const known = new Set(queue.items.map((item) => item.id));
+  const listed = new Set();
+  const added = [];
+  let duplicates = 0;
+  let rejected = 0;
+  let startId = null;
+  for (const candidate of items) {
+    if (!candidate || !isValidVideoId(candidate.id) || listed.has(candidate.id)) continue;
+    listed.add(candidate.id);
+    if (known.has(candidate.id)) {
+      duplicates += 1;
+      startId ??= candidate.id;
+    } else if (queue.items.length + added.length >= max) {
+      rejected += 1;
+    } else {
+      known.add(candidate.id);
+      added.push(cleanItem(candidate));
+      startId ??= candidate.id;
+    }
+  }
+  const total = added.length + duplicates + rejected;
+  if (startId === null) return { queue, added, duplicates, rejected, total, startId };
+  const at = queue.index + 1;
+  const merged = queue.items.slice();
+  merged.splice(at, 0, ...added);
+  const index = merged.findIndex((item) => item.id === startId);
+  return { queue: { items: merged, index }, added, duplicates, rejected, total, startId };
+}
+/**
  * Rimuove la voce in `position`. Se era quella corrente passa al brano che la
  * segue; se era l'ultima passa al precedente e `ended` è true (il chiamante ferma la riproduzione).
  * Risultato: { queue, removed, removedCurrent, ended }.

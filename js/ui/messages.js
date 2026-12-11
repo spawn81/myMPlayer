@@ -13,6 +13,8 @@ export const MESSAGES = Object.freeze({
   noPlayable: 'Nessun brano riproducibile in coda.',
   refererMissing: "Apri l'app dall'indirizzo del sito, non dal file.",
   autoplayBlocked: "Il browser ha bloccato l'avvio automatico. Tocca Play per riprodurre.",
+  queueCleared: 'Coda svuotata.',
+  queueRestored: 'Coda ripristinata.',
   playerNotReady: 'Il player non è ancora pronto. Riprova tra un istante.',
 });
 
@@ -35,6 +37,16 @@ export function addResultMessage(result, first) {
   return `${parts.join(', ')}.`;
 }
 
+/** Esito di insertManyAfterCurrent -> testo per toast ("Riproduci tutti"). */
+export function playAllMessage(result) {
+  const { added, duplicates, rejected, total } = result;
+  if (added.length === 0 && rejected > 0) return queueFullMessage(MAX_QUEUE_LENGTH);
+  if (added.length === 0) return 'Questi brani sono già in coda. Parte il primo.';
+  const noun = added.length === 1 ? '1 brano' : `${added.length} brani`;
+  const dup = duplicates > 0 ? ` (${duplicates} già presenti)` : '';
+  if (rejected > 0) return `Aggiunti ${added.length} di ${total}: coda piena${dup}. Parte il primo.`;
+  return `Aggiunti ${noun}${dup}. Parte il primo.`;
+}
 /** Testo italiano per un ApiError; non contiene mai la chiave né l'URL della richiesta. */
 export function apiErrorMessage(error) {
   switch (error?.kind) {

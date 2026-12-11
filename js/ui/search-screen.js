@@ -42,6 +42,18 @@ function block(text, children = [], urgent = false) {
   return el('div', { class: 'block', attrs: urgent ? { role: 'alert' } : {} }, [el('p', { text }), ...children]);
 }
 
+/** Pulsante "Riproduci tutti" per un elenco con più di un brano; `label` descrive l'elenco per chi usa lo screen reader. */
+function playAllButton(items, label, ctx) {
+  const tracks = items.filter((item) => item.kind !== 'playlist').map(toTrack);
+  if (tracks.length < 2) return null;
+  const button = el('button', {
+    class: 'btn btn--primary',
+    text: `Riproduci tutti (${tracks.length})`,
+    attrs: { type: 'button', 'aria-label': `Riproduci tutti i ${tracks.length} brani: ${label}` },
+  });
+  button.addEventListener('click', () => ctx.playAll(tracks));
+  return el('div', { class: 'button-row' }, [button]);
+}
 function settingsLink() {
   return el('a', { class: 'btn', text: 'Vai a Impostazioni', attrs: { href: '#/impostazioni' } });
 }
@@ -170,6 +182,7 @@ function mount(outlet, ctx) {
     });
     const nodes = [back, el('h2', { class: 'section-title', text: s.playlist.title, attrs: { tabindex: '-1' } })];
     if (s.items.length > 0) {
+      nodes.push(playAllButton(s.items, s.playlist.title, ctx));
       nodes.push(renderTrackList(s.items, { onPlay: (item) => ctx.playNow(toTrack(item)), onAdd: (item) => ctx.addToQueue([toTrack(item)]) }));
     }
     if (s.status === 'loading') nodes.push(s.items.length === 0 ? renderSkeleton() : el('p', { class: 'hint', text: 'Caricamento…' }));
@@ -191,6 +204,7 @@ function mount(outlet, ctx) {
     if (k.status === 'error') return [errorView(kind, k.error)];
     if (k.items.length === 0) return [block(`Nessun risultato per «${k.query}».`)];
     return [
+      playAllButton(k.items, `risultati per ${k.query}`, ctx),
       renderTrackList(k.items, {
         onPlay: (item) => ctx.playNow(toTrack(item)),
         onAdd: (item) => ctx.addToQueue([toTrack(item)]),
@@ -204,7 +218,7 @@ function mount(outlet, ctx) {
     const k = state.kinds[kind];
     const shown = kind === 'series' && state.series ? state.series.items : k.status === 'ok' ? k.items : [];
     const hasResults = shown.length > 0;
-    panel.replaceChildren(...resultsView(kind));
+    panel.replaceChildren(...resultsView(kind).filter((node) => node !== null));
     panel.setAttribute('aria-busy', String(k.status === 'loading'));
     (hasResults ? linkBottom : linkTop).append(linkSection);
     updateHint();
