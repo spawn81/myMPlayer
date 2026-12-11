@@ -152,7 +152,7 @@ Padding 8 px; gap tra righe 4 px → musica 100, podcast 152.
 
 ## 6. Schermate
 
-Instradamento a hash (`#/cerca`, `#/libreria/coda`, `#/libreria/playlist`, `#/libreria/ascoltati`, `#/impostazioni`). A ogni cambio schermata: il focus va all'`<h1 tabindex="-1">` della schermata, `document.title` si aggiorna, `.screen` torna in cima (tranne tornando indietro). Il tasto Indietro di Android usa la cronologia degli hash; dalla schermata iniziale chiude l'app (comportamento normale, da non intercettare).
+Instradamento a hash (`#/cerca`, `#/libreria/coda`, `#/libreria/playlist`, `#/libreria/podcast`, `#/libreria/podcast/<id>`, `#/impostazioni`; `#/libreria/ascoltati` resta come alias di `#/libreria/podcast`). A ogni cambio schermata: il focus va all'`<h1 tabindex="-1">` della schermata, `document.title` si aggiorna, `.screen` torna in cima (tranne tornando indietro). Il tasto Indietro di Android usa la cronologia degli hash; dalla schermata iniziale chiude l'app (comportamento normale, da non intercettare).
 
 ### 6.1 Cerca (`#/cerca`)
 
@@ -161,7 +161,7 @@ Instradamento a hash (`#/cerca`, `#/libreria/coda`, `#/libreria/playlist`, `#/li
 3. Schede `Musica | Podcast` (`role="tablist"`, **attivazione manuale** come da APG: frecce spostano il focus, Invio/Spazio attivano). Nella scheda Podcast compaiono le sotto-schede `Episodi | Serie`.
 4. **Il cambio scheda non lancia mai una ricerca.** Se per quella scheda esiste un risultato in cache lo mostra; altrimenti mostra lo stato "Pronta per cercare": "Cerca «jazz» in Podcast. Usa 1 ricerca." con pulsante "Cerca". Questo evita di consumare quota a ogni tocco.
 5. Risultati (`<ul>`): riga min 64 px: copertina 80×45 (raggio 6, dimensioni dichiarate), titolo (max 2 righe), canale · durata. Tocco sulla riga = **Riproduci ora**. Pulsante "Azioni" (⋯, 48×48, `aria-expanded`) apre **in linea sotto la riga**: "Riproduci dopo", "Aggiungi in coda", "Aggiungi a playlist…" (elenco in linea delle playlist), per i podcast anche "Segna come ascoltato". Nessun menu a comparsa che possa coprire il video.
-6. Serie: la riga apre gli episodi (`playlistItems.list`, 1 unità) nello stesso pannello, con pulsante "‹ Serie" in cima e "Aggiungi tutto in coda".
+6. Serie: la riga apre gli episodi (`playlistItems.list`, 1 unità) nello stesso pannello, con pulsante "‹ Serie" in cima e "Aggiungi tutto in coda". Ogni riga serie ha il pulsante **"Segui" / "Segui già"** (`aria-pressed`) in una seconda riga sotto il titolo; lo stesso pulsante sta nella riga dei pulsanti del dettaglio serie, accanto a "Riproduci tutti". Dettagli, stati e feedback in §6.4.
 7. Paginazione: pulsante "Altri risultati" in fondo (costa 1 ricerca, lo dice l'etichetta). Niente scroll infinito.
 8. Sezione separata sotto un filtro `<hr>`: `<form>` "Incolla un link YouTube": `<input type="url" inputmode="url">` + pulsante "Aggiungi in coda". Validazione con `new URL()` e allowlist host (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`), poi ID di 11 caratteri `[\w-]{11}`. Solo video (i link a playlist/canale mostrano "Per ora accetto solo link a un video"). Funziona senza chiave.
 
@@ -180,7 +180,7 @@ Posizione: il modulo del link sta **in alto sotto il campo di ricerca** se la sc
 
 ### 6.3 Libreria (`#/libreria`)
 
-`<h1>` "Libreria" e tre segmenti (stesso componente tablist delle schede, attivazione automatica perché non costa nulla): **Coda · Playlist · Ascoltati**.
+`<h1>` "Libreria" e tre segmenti (stesso componente tablist delle schede, attivazione automatica perché non costa nulla): **Coda · Playlist · Podcast**.
 
 **Playlist**
 - "Nuova playlist" apre un modulo in linea: label "Nome", max 60 caratteri, "Crea" / "Annulla". Errori: vuoto, già esistente.
@@ -189,11 +189,115 @@ Posizione: il modulo del link sta **in alto sotto il campo di ricerca** se la sc
 - **Esporta / Importa** in fondo: "Esporta (JSON)" scarica `myMPlayer-playlist-AAAA-MM-GG.json` (`Blob` + `a[download]`); "Importa da file" con `<input type="file" accept="application/json,.json">` con etichetta visibile. Dopo la scelta del file, riepilogo in linea ("3 playlist, 41 brani. [Unisci] [Annulla]"). Assunzione: **solo Unisci** (nomi uguali diventano "Nome (2)"); niente "Sostituisci tutto" nella v1. Validazione del file lato client (dimensione max 1 MB, schema, ID da 11 caratteri, nessun HTML interpretato).
 - Vuoto: "Non hai ancora playlist." + "Crea la prima".
 
-**Ascoltati**
-- Elenco di episodi podcast con stato testuale: "Ascoltato" o "In corso: 12:30 di 45:10" (con barretta sottile 3 px che non è l'unico indicatore). Azioni in linea: "Riprendi", "Segna come non ascoltato".
-- Vuoto: "Qui compaiono gli episodi che ascolti."
+**Podcast** (ex "Ascoltati", `#/libreria/podcast`)
+- Tre gruppi: **Seguiti**, **In corso**, **Finiti**. In corso e Finiti sono quelli di prima: episodi con stato testuale "Ascoltato" o "In corso · 12:30 di 45:10" (con barretta sottile 3 px che non è l'unico indicatore) e azioni in linea "Riprendi", "Segna come non ascoltato".
+- Seguiti e dettaglio in linea di un podcast: vedi §6.4.
+- Vuoto: gruppo Seguiti con "Non segui ancora nessun podcast." e "Cerca un podcast"; In corso e Finiti nascosti se vuoti.
 
-### 6.4 Impostazioni (`#/impostazioni`)
+### 6.4 Podcast seguiti (Segui, elenco Seguiti, dettaglio in linea)
+
+Mockup (temporaneo): `docs/design/proposals/podcast-seguiti.html`, 360 px, titoli di esempio. Nessun token nuovo: solo classi nuove con i token esistenti (§8.6).
+
+**Decisioni dell'utente (non in discussione):** "Segui" vale per le **serie** (playlist YouTube di episodi); in Libreria il segmento "Ascoltati" diventa "Podcast" con Seguiti, In corso, Finiti; il dettaglio di un seguito si apre **in linea nella Libreria**; l'elenco episodi si scarica solo all'apertura (`playlistItems.list`, 1 unità ogni 50 episodi) con cache di qualche ora; il conteggio nell'elenco viene solo dalla cache, mai da scaricamenti automatici.
+
+**Dove sta "Segui" (scelta del designer).** Pulsante dedicato, **non** dentro "Azioni ⋯".
+- Motivo: l'azione è la ragione per cui si guarda una serie, e lo stato "Segui già" deve leggersi a colpo d'occhio scorrendo i risultati. Dentro il ⋯ costerebbe due tocchi e nasconderebbe lo stato. Oggi la riga serie ha un solo pulsante ("Apri la serie"), quindi non c'è un ⋯ da riusare.
+- Riga serie in Cerca: seconda riga dentro l'`<li class="row row--series">`, sotto il pulsante `.row__main`, allineata alla colonna del titolo (padding-left 104 px = 12 + 80 + 12). Il pulsante è un `.btn` da 48 px, larghezza minima 8,5 rem. Costo: la riga serie passa da 64 a circa 124 px; accettato.
+- Dettaglio serie in Cerca (`seriesView`): nella `.button-row` sotto il titolo, accanto a "Riproduci tutti". Il primario resta uno solo; "Segui" è secondario.
+- Stati: `Segui` (testo) · `Segui già` (icona spunta 20 px + testo; il pulsante prende lo stile `aria-pressed="true"` esistente: `--color-surface-3` e contorno accento). Lo stato non dipende dal colore: cambiano testo e icona.
+
+**Accessibilità del toggle.** `aria-pressed` riflette lo stato. Nome accessibile = testo visibile + contesto (WCAG 2.5.3): `Segui «Titolo»` / `Segui già «Titolo»`. Il testo visibile cambia insieme a `aria-pressed`: alcuni screen reader annunciano "Segui già, Titolo, attivato", ridondante ma corretto. Alternativa più pulita (testo fisso "Segui" e solo spunta + `aria-pressed`) in Domande aperte 7.
+
+**Feedback di Segui / Non seguire più in Cerca.** Il focus resta sul pulsante. Un solo canale per volta: toast `role="status"` dentro `.toast-host` (mai sopra il video).
+- Segui: toast "Ora segui «Titolo». La trovi in Libreria, Podcast." (nessuna azione).
+- Togli "Segui già": toast "Non segui più «Titolo». [Annulla]" (8 s, in pausa col focus). Annulla rimette lo stato e il focus resta sul pulsante.
+- `.sr-live` non si usa in aggiunta (il toast è già `role="status"`).
+
+#### Libreria > Podcast (`#/libreria/podcast`)
+
+Segmenti: **Coda · Playlist · Podcast** (`#/libreria/ascoltati` resta come alias di `#/libreria/podcast`). `<h2 class="section-title" tabindex="-1">Podcast</h2>` (fallback del focus), poi tre gruppi nello stile di §8.4 (titolo `.group__title` fuori, card sotto):
+
+| Gruppo | Contenuto | Se vuoto |
+|---|---|---|
+| **Seguiti (n)** | Serie seguite, **ordine alfabetico** (assunzione, vedi Domande aperte 6). Riga `.row` con un solo `.row__main`: copertina della serie 80×45, titolo (2 righe), riga conteggio, riga "Aggiornato …". Tocco = apre il dettaglio. | Sempre visibile: card `.block` "Non segui ancora nessun podcast." + aiuto "In Cerca, scheda Podcast, Serie, tocca Segui." + primario "Cerca un podcast" |
+| **In corso (n)** | Invariato (episodi di qualsiasi podcast con posizione, "In corso · 12:34 di 45:10", barretta 3 px, Riprendi / Segna come ascoltato / Rimuovi dallo storico) | Gruppo nascosto |
+| **Finiti (n)** | Invariato | Gruppo nascosto |
+
+Riga di un seguito, riga conteggio (`.row__count`, 14 px, `--color-text`) e riga età (`.row__meta`, secondaria):
+
+| Situazione | Conteggio | Età |
+|---|---|---|
+| Aperto, cache con episodi non ascoltati | "5 da ascoltare" | "Aggiornato 2 ore fa" |
+| Altre pagine non scaricate (`nextPageToken` presente) | "50+ da ascoltare" (è un minimo) | idem |
+| Aperto, nessun episodio da ascoltare | `.row__flag--ok` spunta + "Tutto ascoltato" | idem |
+| Mai aperto | nessun numero; `.row__meta` "Tocca per vedere gli episodi" | nessuna |
+| Ultimo tentativo: serie rimossa | `.row__flag` (warning, icona alert) "Non più disponibile" | idem |
+
+- Il conteggio si **ricalcola localmente** (episodi in cache meno ascoltati nello store) a ogni ridisegno: segnare un episodio come ascoltato lo aggiorna senza rete. Non parte mai nessuna richiesta dall'elenco.
+- Età: "Aggiornato ora" (< 1 min), "N min fa", "N ore fa", "ieri", "N giorni fa". Si calcola al ridisegno; non si aggiorna da sola mentre la schermata è aperta.
+- `aria-label` del pulsante riga: "Apri «Titolo». 5 da ascoltare. Aggiornato 2 ore fa" (o "Mai aperto: tocca per vedere gli episodi").
+- Se tutti i gruppi sono vuoti: solo il blocco "Seguiti" vuoto (non si ripete il vecchio vuoto "Qui compaiono gli episodi che ascolti.").
+
+#### Dettaglio di un seguito (`#/libreria/podcast/<id playlist>`)
+
+Si apre **in linea** nello stesso pannello della Libreria (nessun cambio di schermata di Cerca). Il tasto Indietro di Android torna all'elenco (hash). `<id>` si valida con il pattern degli ID playlist YouTube (il frontend riusa quello esistente; un id non seguito mostra l'elenco Seguiti).
+
+Ordine DOM = visivo:
+1. `‹ Podcast` (`.btn.btn--ghost`, 48 px).
+2. `<h2 class="detail-title" tabindex="-1">` titolo della serie (il focus arriva qui all'apertura).
+3. `.hint` "Canale · 5 da ascoltare · aggiornato 2 ore fa" (durante il primo caricamento: "Carico gli episodi…").
+4. `.button-row`: **"Riproduci tutti"** (primario, icona play) e **"Aggiungi tutti in coda"** (secondario, icona list-plus). Agiscono sugli episodi **mostrati e caricati**, nell'ordine in cui sono mostrati (In corso, poi Da ascoltare; con "Mostra anche ascoltati" attivo anche i finiti). Etichette accessibili: "Riproduci tutti i 6 episodi di «Titolo»" / "Aggiungi tutti i 6 episodi di «Titolo» in coda". Con 0 episodi: `aria-disabled` e testo disabilitato.
+5. Gruppo **In corso (n)**: card di righe episodio. Meta "In corso · 12:34 di 45:10" + barretta 3 px. Tocco sulla riga = Riprendi dalla posizione (`aria-label` "Riprendi «Titolo» da 12:34"). Appare solo se n > 0.
+6. Gruppo **Da ascoltare (n)**: righe episodio standard (copertina, titolo, durata), tocco = Riproduci ora. Ogni riga ha "Azioni ⋯" già esistente (Aggiungi in coda, Aggiungi a playlist…, Segna come ascoltato), cioè lo stesso `renderTrackList`.
+7. Se ci sono altre pagine: `.btn.btn--wide` **"Altri episodi (1 richiesta)"** (stessa etichetta già usata nella serie in Cerca; 50 per pagina). Dopo il caricamento il focus va alla prima riga nuova, annuncio "50 episodi in più".
+8. Interruttore **"Mostra anche ascoltati"**: `.btn` con `aria-pressed`; attivo = stile pressed esistente + icona spunta (così non è solo colore). Attivarlo aggiunge in fondo il gruppo **Ascoltati (n)** (righe con segno "Ascoltato"); non scarica nulla. Default: spento a ogni apertura (non si ricorda). Il focus resta sul pulsante; annuncio "Ascoltati mostrati, 12 episodi" / "Ascoltati nascosti".
+9. Gruppo **Gestisci** (`.group__title` "Gestisci"): `.btn.btn--danger` **"Non seguire più"**, `aria-label` "Non seguire più «Titolo»". Nessuna conferma modale né in linea: azione reversibile, toast "Non segui più «Titolo». [Annulla]" (8 s). Si torna all'elenco Seguiti; il focus va sulla riga successiva (o precedente, o sul pulsante "Cerca un podcast" se non resta nulla). Annulla ripristina la serie nello stesso punto e porta il focus sulla sua riga.
+
+Se l'episodio in riproduzione appartiene all'elenco, vale lo stile "riga corrente" (§8.4). Gli episodi non riproducibili/eliminati/privati che YouTube restituisce nella playlist si **omettono** dall'elenco e dal conteggio.
+
+#### Dati e cache (indicazioni per il frontend, non vincolanti per il design)
+
+- Alla pressione del toggle si salva: id playlist, titolo, canale, miniatura, data di quando si è iniziato a seguire. Nessuna richiesta di rete.
+- All'apertura del dettaglio: cache fresca (proposta: ≤ 6 ore) → nessuna richiesta; cache scaduta o assente → `playlistItems.list` (1 unità per pagina da 50). La cache salva gli episodi caricati, `nextPageToken` e l'istante dell'ultimo aggiornamento. Non è la cache ricerche di §6.5: viene svuotata da "Svuota cache" solo come indicato in Domande aperte 11.
+- I conteggi dell'elenco leggono solo questa cache.
+
+#### Stati del dettaglio
+
+Tutti dentro il pannello della Libreria, nessun overlay. Dove c'è una cache si **mostra sempre l'elenco in cache**, con l'avviso sopra.
+
+| Stato | Presentazione | Microcopy |
+|---|---|---|
+| Primo caricamento (nessuna cache) | Intestazione già visibile (titolo salvato), 3–5 righe scheletro `aria-busy="true"` (§7), nessun pulsante "Riproduci tutti" | `.hint`: "Carico gli episodi…"; live: "Carico gli episodi" |
+| Cache scaduta, aggiornamento in corso | Elenco in cache visibile; `.hint` indica l'aggiornamento; a risposta ricevuta l'elenco si sostituisce **senza spostare il focus** | "Aggiorno l'elenco…" → live "Elenco aggiornato, 5 da ascoltare" |
+| Nessuna chiave API (senza cache) | `.block`, primario "Vai a Impostazioni"; il pulsante "Non seguire più" resta | "Per vedere gli episodi serve una chiave API." / aiuto "I podcast che segui restano qui. Puoi sempre incollare un link YouTube." |
+| Nessuna chiave, con cache | Elenco in cache + `.banner` | "Per aggiornare l'elenco serve una chiave API. Vedi l'elenco di 9 ore fa." |
+| Quota esaurita (403 `quotaExceeded`) | Con cache: elenco + `.banner` (`role="status"`); senza: `.block`. "Altri episodi" in `aria-disabled` con motivo | "Le richieste di oggi sono esaurite. Tornano disponibili intorno alle 09:00." (con cache aggiungere "Vedi l'elenco di 5 ore fa.") |
+| Errore di rete / 5xx | Senza cache: `.block[role="alert"]` + primario "Riprova". Con cache: elenco + `.banner` con "Riprova" testuale (`btn--ghost`, 48 px) | "Non riesco a collegarmi." / aiuto "Controlla la connessione e riprova." / banner "Non riesco ad aggiornare. Questo è l'elenco di 9 ore fa." |
+| Chiave non valida (400/403 non quota) | Come errore, con link a Impostazioni | "La chiave non è valida o non è abilitata per questo sito." |
+| Serie vuota | `.block` + "Non seguire più" (danger) | "Questa serie non ha episodi riproducibili." |
+| Serie rimossa o privata (404 / `playlistNotFound`) | `.block[role="alert"]` + "Non seguire più" (danger); nell'elenco Seguiti la riga mostra "Non più disponibile". Si mantiene l'ultima cache e non si cancella nulla da soli | "Questa serie non è più disponibile su YouTube." / aiuto "Puoi smettere di seguirla." |
+| Tutto ascoltato | Gruppo "Da ascoltare (0)" con `.block` e pulsante "Mostra anche ascoltati" | "Hai ascoltato tutti gli episodi." |
+| Offline | Come errore di rete; se c'è cache si vede l'elenco | "Sei offline. Vedi l'elenco di 2 ore fa." |
+
+#### Focus e annunci (riepilogo)
+
+| Evento | Focus | Annuncio (`.sr-live`, polite) |
+|---|---|---|
+| Apro un seguito | `<h2>` del dettaglio | (la scheda è nuova: nessun annuncio extra; "Carico…" solo se serve richiesta) |
+| `‹ Podcast` o tasto Indietro | Pulsante riga del podcast appena chiuso | – |
+| Caricamento finito | invariato | "5 da ascoltare" o "Nessun episodio" |
+| Errore | `<h2>` (resta) | `role="alert"` del blocco |
+| "Altri episodi" | prima riga nuova | "50 episodi in più" |
+| Mostra anche ascoltati | resta sul pulsante | "Ascoltati mostrati, 12 episodi" / "Ascoltati nascosti" |
+| Riproduci tutti | resta sul pulsante | "In riproduzione «Titolo». 5 episodi in coda" |
+| Aggiungi tutti in coda | resta sul pulsante | "5 episodi aggiunti in coda" (più toast `role="status"`; uno dei due annunci, non entrambi) |
+| Segna come ascoltato (⋯) | segue la regola esistente | "«Titolo»: ascoltato"; l'episodio passa da gruppo e il conteggio si aggiorna |
+| Non seguire più | riga vicina nell'elenco Seguiti | toast con Annulla |
+| Annulla | riga ripristinata | – |
+
+Iframe: nulla è `position: fixed` o modale; toast e banner stanno dentro `.screen`. Target tutti ≥ 48 px (righe 64, pulsanti 48, "Azioni ⋯" 48×48).
+
+### 6.5 Impostazioni (`#/impostazioni`)
 
 Sezioni con `<h2>`:
 
@@ -206,7 +310,7 @@ Sezioni con `<h2>`:
 
 | Stato | Dove | Presentazione | Testo (microcopy) |
 |---|---|---|---|
-| Vuoto | Coda, Playlist, Ascoltati, Cerca prima del primo uso, nessun risultato | Blocco centrato con titolo, riga di spiegazione, **un** pulsante primario; nessuna illustrazione | "La coda è vuota." / "Nessun risultato per «jazz»." |
+| Vuoto | Coda, Playlist, Podcast, Cerca prima del primo uso, nessun risultato | Blocco centrato con titolo, riga di spiegazione, **un** pulsante primario; nessuna illustrazione | "La coda è vuota." / "Nessun risultato per «jazz»." |
 | Caricamento ricerca | Cerca | 5 righe scheletro con le stesse dimensioni delle righe reali, `aria-busy="true"` su `<ul>`, annuncio "Ricerca in corso" nel live region; con `prefers-reduced-motion` nessuno shimmer | "Ricerca in corso…" |
 | Caricamento player | `.player` | Contenitore nero alto `--video-h` con testo "Caricamento del player…"; **non** è un overlay sull'iframe: sparisce quando l'iframe esiste | "Caricamento del player…" |
 | Player non carica | `.player` | Stessa area, testo + "Riprova" | "Il player di YouTube non si carica. Controlla la connessione." |
@@ -405,9 +509,9 @@ Regola generale: **la separazione la fa il tono della superficie, non il contorn
 | **"Riproduci tutti"** | In dettaglio playlist e in "Serie": riga di pulsanti sopra la card dei brani, `.button-row` a capo. "Riproduci tutti" è l'unico primario (accento, icona play a sinistra); "Aggiungi tutto in coda" è secondario. Etichetta accessibile con il contesto: "Riproduci tutti i brani di «Nome»". Con 0 brani: `aria-disabled` e testo disabilitato. |
 | **Stati vuoti, errore, caricamento** | Sempre dentro una card `--color-surface-1` (blocco centrato, titolo 18, riga di aiuto secondaria, un solo pulsante primario). Scheletri: righe con barre `--color-surface-3` dentro la card, senza shimmer con `prefers-reduced-motion`. Riquadro di errore: `--color-surface-2`, icona e titolo `--color-danger`. |
 
-### 8.5 Fase 3: playlist, import/export, "Ascoltati" nello stesso stile
+### 8.5 Fase 3: playlist, import/export, "Ascoltati" (ora Podcast) nello stesso stile
 
-Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria", schede segmentate **Coda · Playlist · Ascoltati** (48 px), poi gruppi con titolo fuori e card sotto. Nessun elemento nuovo di libreria UI: si riusano `.group`, `.card`, `.row`, `.btn`, `.field`, `.tabs`, `.toast`.
+Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria", schede segmentate **Coda · Playlist · Podcast** (48 px), poi gruppi con titolo fuori e card sotto. Nessun elemento nuovo di libreria UI: si riusano `.group`, `.card`, `.row`, `.btn`, `.field`, `.tabs`, `.toast`.
 
 **Elenco playlist** (`#/libreria/playlist`)
 - Gruppo "Le tue playlist" + conteggio ("3 playlist"); a destra del titolo il pulsante secondario "Nuova playlist" (`aria-expanded`).
@@ -430,12 +534,31 @@ Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria",
 - Dopo la scelta: riquadro di riepilogo in linea su `--color-surface-2`: "3 playlist, 41 brani. I nomi uguali diventano «Nome (2)»." con "Unisci" (primario) e "Annulla". Esito: toast "Importate 3 playlist".
 - Errore: `.field-error` con icona e testo `--color-danger` sotto il campo, `aria-describedby`: "File non valido: non è un export di myMPlayer." / "Il file supera 1 MB."
 
-**"Ascoltati"** (`#/libreria/ascoltati`, e stato nelle liste dei podcast)
+**"Ascoltati"** (ora segmento **Podcast**, `#/libreria/podcast`; stato nelle liste dei podcast; i gruppi In corso e Finiti valgono come sotto, Seguiti e il dettaglio sono in §6.4)
 - Gruppi "In corso" e "Finiti", ciascuno con titolo fuori e card. Riga come risultato podcast: copertina 80×45, titolo, meta con stato **testuale**: "In corso · 12:30 di 45:10" oppure "Ascoltato". Sotto la meta, per "In corso", una barretta 3 px (traccia `--color-surface-3`, riempimento accento) che non è l'unico indicatore.
 - Azioni in linea (`.row__actions`): "Riprendi" (primario nel pannello, solo per "In corso"), "Segna come non ascoltato" (secondario). Un episodio "Ascoltato" nelle liste di Cerca mostra l'icona spunta con `--color-success` e il testo "Ascoltato" nella meta; la riga non si attenua (il testo resta ≥ 4,5).
 - Se l'episodio sta suonando, vale lo stile di riga corrente.
 - Vuoto: card con "Qui compaiono gli episodi che ascolti."
 
+
+### 8.6 Regole CSS per "Podcast seguiti" (nessun colore o token nuovo)
+
+Blocco già presente in fondo al `<style>` del mockup (sezione "NUOVO"), da portare in `css/components.css`:
+
+| Classe | Regola |
+|---|---|
+| `.row--series` | `display:flex; flex-wrap:wrap; align-items:center`; il suo `.row__main` è `flex:1; width:auto; min-width:0` (come `.row--result`) |
+| `.row__follow` | `flex:1 0 100%`; `padding: 0 12px 12px calc(12px * 2 + 80px)` (allinea il pulsante al titolo, a destra della copertina) |
+| `.row__follow .btn` | `min-width: 8.5rem`; l'icona spunta dentro: 20 px, `margin-inline-end: 8px` |
+| `.follow-toggle` | solo per il pulsante nella `.button-row` del dettaglio (stessa regola icona 20 px); nessuno stile proprio, usa `.btn` e `.btn[aria-pressed="true"]` |
+| `.row__count` | 14 px, `--color-text` (15,36 su card): il numero "5 da ascoltare" è più forte dell'età |
+| `.row__meta--wrap` | `white-space: normal` per "Tocca per vedere gli episodi" |
+| `.detail-head` | colonna, gap 12; contiene `‹ Podcast`, `.detail-title` (esiste), `.hint`, `.button-row`; `.detail-head .hint` ha `margin-top: -8px` |
+| `.back` | `align-self:flex-start` (pulsante `btn--ghost`, non a tutta larghezza) |
+
+Riusati senza modifiche: `.group`, `.group__title`, `.card`, `.rows`, `.row`, `.row__main`, `.row__flag--ok`, `.row__progress`, `.btn--wide`, `.btn--danger`, `.btn[aria-pressed]`, `.block`, `.banner`, `.hint`, `.toast`, `.toast--action`, `.row--skeleton`. Icone esistenti: check, play, list-plus, more, alert. Il banner "avviso" usa `--color-warning` su `--color-surface-2` (10,76); con un pulsante testuale dentro, il pulsante usa il colore accento (7,43) e resta ≥ 48 px.
+
+Contrasti dei nuovi accostamenti (valori già calcolati in §8.3): `.row__count` `--color-text` su card 15,36; "Aggiornato…" `--color-text-secondary` su card 7,89; "Segui già" pressed, testo `--color-text` su `--color-surface-3` 10,94 e contorno accento su `--color-surface-3` 5,77 (≥ 3); "Tutto ascoltato" `--color-success` su card 10,63. Nessuna coppia nuova.
 
 ## 9. Accessibilità (WCAG 2.2 AA)
 
@@ -473,7 +596,7 @@ Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria",
 | Reset, tipografia, focus, `.sr-only`, skip link | `css/base.css` | – |
 | Griglia del guscio, `.player`, `.screen`, `.nav`, orizzontale | `css/screens.css` (sezione "shell") | `js/router.js`, `js/app.js` |
 | Pulsante, campo, tab, riga, toast, scheletro, meter, mini-player | `css/components.css` | `js/ui/*.js`, `js/player.js`, `js/toast.js` |
-| Schermate Cerca, Libreria (Coda/Playlist/Ascoltati), Impostazioni | `css/screens.css` | `js/screens/*.js`, `js/store.js`, `js/api.js` |
+| Schermate Cerca, Libreria (Coda/Playlist/Podcast), Impostazioni | `css/screens.css` | `js/screens/*.js`, `js/store.js`, `js/api.js` |
 
 **Fedele al pixel:** altezze di mini-player e barra (minimi), `--video-h`, regole di non sovrapposizione, dimensioni dei target, ordine DOM.
 **Flessibile:** raggi, gap interni, icone, microcopy purché mantenga il senso, durata dei toast (≥ 5 s).
@@ -497,6 +620,13 @@ Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria",
 5. **Traccia del meter sotto 3:1.** Per la quota la traccia vuota (`--color-surface-3` su card) ha 1,40: il valore resta chiaro dal riempimento e dal testo. Se vuoi la traccia a 3:1 serve `--color-border-ui`, più pesante visivamente. Consiglio: lasciare così.
 6. **Gradino fondo → card (1,09).** Se sul telefono la card si distingue poco, passare a `#191C20`. Decidi dopo averla vista.
 
+7. **Podcast seguiti: etichetta del toggle.** Le scelte dell'utente prevedono il testo "Segui" / "Segui già" con `aria-pressed`. Alcuni screen reader dicono due volte lo stato. Alternativa: testo fisso "Segui" e solo spunta + `aria-pressed`. **Consiglio di tenere la versione decisa**; chiedo solo conferma.
+8. **Ordine degli episodi nel dettaglio.** Ho assunto l'ordine della playlist YouTube così com'è, dentro ogni gruppo. Se una serie è ordinata dal più vecchio e ha più di 50 episodi, i nuovi stanno nelle pagine successive e "Da ascoltare" parte dai vecchi. Opzioni: lasciare così (consigliato per la v1), oppure aggiungere "Più recenti prima" (non decidibile senza sapere come sono ordinate le tue serie).
+9. **"Riproduci tutti" / "Aggiungi tutti in coda".** Ho assunto: gli episodi **mostrati e già caricati**, nell'ordine mostrato (senza i finiti se l'interruttore è spento). Va bene, o vuoi sempre solo "Da ascoltare" + "In corso"?
+10. **Aggiornamento manuale.** Con cache di qualche ora un episodio uscito da poco non compare fino alla scadenza. Suggerimento separato (non incluso): pulsante "Aggiorna" nel dettaglio (1 unità). Lo vuoi?
+11. **Cache dei seguiti e "Svuota cache".** Ho assunto che "Svuota cache" (§6.5) **non** cancelli l'elenco dei podcast seguiti, ma possa cancellare gli elenchi di episodi in cache (i conteggi tornano "Tocca per vedere gli episodi"). Conferma.
+12. **Ordine di Seguiti.** Ho assunto alfabetico (stabile e prevedibile). Alternative: ultimo seguito in alto; con novità in alto (richiede dati in cache, instabile).
+
 Cosa posso fare già senza risposte: tutto, con i default sopra dichiarati.
 
 ## 13. Non verificato
@@ -509,6 +639,7 @@ Cosa posso fare già senza risposte: tutto, con i default sopra dichiarati.
 - Elenco CSP e attributi `title`/`allow` sull'iframe creato da `YT.Player`.
 - Contatori di quota: stima locale; la regola "100 ricerche al giorno" dipende dalla pagina di quota consultata e può cambiare.
 - Fase 3 (playlist, import/export, Ascoltati): specificata solo a parole, mai disegnata.
+- Podcast seguiti (§6.4): mockup statico visto solo come immagine di Chrome headless con finestra più larga di 360 px (ritagliata a 360): nessun controllo reale di overflow orizzontale a 360 e 320 px, nessun screenshot a 768/1280/1920 (Playwright non disponibile, non installato). Il testo lungo di un titolo seguito, la riga serie da circa 124 px e il comportamento con testo di Android al 200% vanno provati su telefono. Il mockup non mostra l'espansione di "Azioni ⋯", il terzo gruppo "Ascoltati" a interruttore attivo e la posizione reale del toast (statico, in linea).
 
 ## 14. Fonti
 
