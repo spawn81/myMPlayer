@@ -362,6 +362,11 @@ function mount(outlet, ctx) {
     runSearch(activeKind(), query);
   });
 
+  function clearLink() {
+    linkForm.reset();
+    linkInput.value = '';
+    state.linkDraft = '';
+  }
   linkInput.addEventListener('input', () => {
     state.linkDraft = linkInput.value;
   });
@@ -379,16 +384,16 @@ function mount(outlet, ctx) {
     const track = { id: parsed.id, title: parsed.id, channel: '' };
     const wantsAdd = event.submitter === addLink;
     const pasted = linkInput.value;
-    // Il campo si svuota appena si sceglie cosa fare, anche se il brano era già in coda; torna solo se "Riproduci" non è partito.
-    linkInput.value = '';
-    state.linkDraft = '';
-    linkInput.blur();
+    if (!wantsAdd && !ctx.playNow(track)) return;
     if (wantsAdd) ctx.addToQueue([track]);
-    else if (!ctx.playNow(track)) {
-      linkInput.value = pasted;
-      state.linkDraft = pasted;
-      return;
-    }
+    // Il campo si svuota appena si sceglie cosa fare, anche se il brano era già in coda.
+    // Prima si toglie il focus: su Android la tastiera può ancora avere il testo "in composizione"
+    // e, chiudendosi, lo reinserisce nel campo; per questo si svuota anche dopo, se il testo è tornato.
+    linkInput.blur();
+    clearLink();
+    setTimeout(() => {
+      if (linkInput.value === pasted) clearLink();
+    }, 0);
     fetchOembedTitle(parsed.id).then((title) => {
       if (title !== null) ctx.updateTrack(parsed.id, { title });
     });
