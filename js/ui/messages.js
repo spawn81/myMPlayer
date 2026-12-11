@@ -39,13 +39,14 @@ export function addResultMessage(result, first) {
 
 /** Esito di insertManyAfterCurrent -> testo per toast ("Riproduci tutti"). */
 export function playAllMessage(result) {
-  const { added, duplicates, rejected, total } = result;
+  const { added, duplicates, rejected, total, continuesCurrent } = result;
+  const start = continuesCurrent ? 'Il brano in corso continua.' : 'Parte il primo.';
   if (added.length === 0 && rejected > 0) return queueFullMessage(MAX_QUEUE_LENGTH);
-  if (added.length === 0) return 'Questi brani sono già in coda. Parte il primo.';
+  if (added.length === 0) return `Questi brani sono già in coda. ${start}`;
   const noun = added.length === 1 ? '1 brano' : `${added.length} brani`;
   const dup = duplicates > 0 ? ` (${duplicates} già presenti)` : '';
-  if (rejected > 0) return `Aggiunti ${added.length} di ${total}: coda piena${dup}. Parte il primo.`;
-  return `Aggiunti ${noun}${dup}. Parte il primo.`;
+  if (rejected > 0) return `Aggiunti ${added.length} di ${total}: coda piena${dup}. ${start}`;
+  return `Aggiunti ${noun}${dup}. ${start}`;
 }
 /** Testo italiano per un ApiError; non contiene mai la chiave né l'URL della richiesta. */
 export function apiErrorMessage(error) {

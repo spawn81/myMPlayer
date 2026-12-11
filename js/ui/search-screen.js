@@ -3,7 +3,7 @@ import { MAX_QUERY_LENGTH, PODCAST_LABEL, SEARCH_KINDS } from '../config.js';
 import * as service from '../service.js';
 import { getApiKey } from '../storage.js';
 import { parseVideoLink } from '../url.js';
-import { el, uniqueId } from './dom.js';
+import { el, icon, uniqueId } from './dom.js';
 import { apiErrorMessage, MESSAGES } from './messages.js';
 import { pageHeading } from './router.js';
 import { createTabs } from './tabs.js';
@@ -51,6 +51,7 @@ function playAllButton(items, label, ctx) {
     text: `Riproduci tutti (${tracks.length})`,
     attrs: { type: 'button', 'aria-label': `Riproduci tutti i ${tracks.length} brani: ${label}` },
   });
+  button.prepend(icon('play', true));
   button.addEventListener('click', () => ctx.playAll(tracks));
   return el('div', { class: 'button-row' }, [button]);
 }
@@ -72,7 +73,7 @@ function mount(outlet, ctx) {
     attrs: { id: searchId, type: 'search', enterkeyhint: 'search', autocomplete: 'off', maxlength: MAX_QUERY_LENGTH, 'aria-describedby': `${searchId}-hint` },
   });
   input.value = state.draft;
-  const searchForm = el('form', { class: 'form-row', attrs: { role: 'search' } }, [
+  const searchForm = el('form', { class: 'form-row panel panel--raised', attrs: { role: 'search' } }, [
     el('label', { class: 'label', text: 'Cerca su YouTube', attrs: { for: searchId } }),
     el('div', { class: 'form-row__controls' }, [input, el('button', { class: 'btn btn--primary', text: 'Cerca', attrs: { type: 'submit' } })]),
   ]);
@@ -122,7 +123,7 @@ function mount(outlet, ctx) {
     el('div', { class: 'button-row' }, [playLink, addLink]),
     linkError,
   ]);
-  const linkSection = el('section', { class: 'link-section', attrs: { 'aria-label': 'Link a un video' } }, [linkForm]);
+  const linkSection = el('section', { class: 'link-section panel', attrs: { 'aria-label': 'Link a un video' } }, [linkForm]);
   const linkTop = el('div');
   const linkBottom = el('div');
 

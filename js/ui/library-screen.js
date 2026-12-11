@@ -27,7 +27,8 @@ function mount(outlet, ctx) {
   const tools = el('div', { class: 'button-row' }, [reorderButton, clearButton]);
   const confirmBox = el('div', { class: 'block', attrs: { role: 'group', 'aria-label': 'Conferma', hidden: true } });
   const body = el('div');
-  outlet.replaceChildren(pageHeading('Libreria'), el('h2', { class: 'section-title', text: 'Coda' }), count, tools, confirmBox, body);
+  const head = el('div', { class: 'group-head' }, [el('h2', { class: 'section-title', text: 'Coda' }), tools]);
+  outlet.replaceChildren(pageHeading('Libreria'), el('section', { class: 'group' }, [head, count, confirmBox, body]));
 
   function say(message) {
     ctx.announce(message);
@@ -43,6 +44,10 @@ function mount(outlet, ctx) {
   function queueRow(item, position, queue) {
     const isCurrent = position === queue.index;
     const meta = [];
+    if (isCurrent) {
+      const bars = el('span', { class: 'eq', attrs: { 'aria-hidden': 'true' } }, [el('i'), el('i'), el('i')]);
+      meta.push(el('span', { class: 'row__now' }, [bars, el('span', { text: 'In riproduzione' })]));
+    }
     if (item.channel !== '') meta.push(el('span', { class: 'row__meta', text: item.channel }));
     if (item.unplayable === true) {
       const flag = el('span', { class: 'row__flag' }, [icon('alert'), el('span', { text: UNPLAYABLE_LABEL })]);
@@ -129,7 +134,7 @@ function mount(outlet, ctx) {
       const search = el('a', { class: 'btn btn--primary', text: 'Cerca qualcosa da ascoltare', attrs: { href: '#/cerca', 'data-focus': 'fallback' } });
       body.replaceChildren(el('div', { class: 'block' }, [el('p', { text: 'La coda è vuota.' }), search]));
     } else {
-      const list = el('ol', { class: 'rows' });
+      const list = el('ol', { class: 'rows card' });
       queue.items.forEach((item, position) => list.append(queueRow(item, position, queue)));
       body.replaceChildren(list);
     }

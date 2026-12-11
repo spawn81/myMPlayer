@@ -48,18 +48,22 @@ function mount(outlet, ctx) {
   const cacheText = el('p');
   const cacheButton = el('button', { class: 'btn', text: 'Svuota cache', attrs: { type: 'button' } });
 
+  // Ogni sezione è un gruppo: titolo h2 fuori e sopra, card (pannello) sotto.
+  const group = (suffix, title, children) =>
+    el('section', { class: 'group', attrs: { 'aria-labelledby': `${keyId}-${suffix}` } }, [
+      el('h2', { class: 'section-title', text: title, attrs: { id: `${keyId}-${suffix}` } }),
+      el('div', { class: 'panel' }, children),
+    ]);
   outlet.replaceChildren(
     pageHeading('Impostazioni'),
-    el('section', { class: 'panel', attrs: { 'aria-labelledby': `${keyId}-h` } }, [el('h2', { class: 'section-title', text: 'Chiave API YouTube', attrs: { id: `${keyId}-h` } }), keyForm]),
-    el('section', { class: 'panel', attrs: { 'aria-labelledby': `${keyId}-q` } }, [el('h2', { class: 'section-title', text: 'Quota (stima)', attrs: { id: `${keyId}-q` } }), quotaBox]),
-    el('section', { class: 'panel', attrs: { 'aria-labelledby': `${keyId}-c` } }, [
-      el('h2', { class: 'section-title', text: 'Cache', attrs: { id: `${keyId}-c` } }),
+    group('h', 'Chiave API YouTube', [keyForm]),
+    group('q', 'Quota (stima)', [quotaBox]),
+    group('c', 'Cache', [
       cacheText,
       el('p', { class: 'hint', text: 'La cache contiene solo risultati di ricerca: non coda, playlist o chiave.' }),
-      cacheButton,
+      el('div', { class: 'button-row' }, [cacheButton]),
     ]),
-    el('section', { class: 'panel', attrs: { 'aria-labelledby': `${keyId}-i` } }, [
-      el('h2', { class: 'section-title', text: 'Informazioni', attrs: { id: `${keyId}-i` } }),
+    group('i', 'Informazioni', [
       el('p', { text: `myMPlayer, versione ${APP_VERSION}.` }),
       el('p', { class: 'hint', text: 'Per ascoltare a schermo spento tieni il player in riproduzione prima di bloccare il telefono.' }),
     ]),

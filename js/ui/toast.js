@@ -22,7 +22,7 @@ export function createFeedback(host, live) {
     }
     showing = true;
     const { message, urgent, action, durationMs } = entry;
-    const node = el('div', { class: 'toast', attrs: { role: urgent ? 'alert' : 'status' } }, [el('span', { text: message })]);
+    const node = el('div', { class: action ? 'toast toast--action' : 'toast', attrs: { role: urgent ? 'alert' : 'status' } }, [el('span', { text: message })]);
     let timer = 0;
     const close = () => {
       clearTimeout(timer);

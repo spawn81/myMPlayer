@@ -1,6 +1,6 @@
 # Brief di design: myMPlayer (player musica e podcast)
 
-Stato: direzione B scelta dal committente. Nessuna alternativa A. Nessun mockup creato (vedi "Non verificato").
+Stato: decisione finale del committente: **struttura a livelli** (card, superfici a toni diversi, mini-player come foglio rialzato) con **tavolozza fredda-neutra e accento lilla**. Le direzioni A (ciano) e B (registro a linee), l'ambra e i mockup sono scartati e rimossi.
 Destinatario: `frontend-web`. Stack: HTML/CSS/JS senza framework né build (vedi `.kiro/steering/stack-web.md`).
 
 > Nota: i campi "Da compilare" dei file steering sono ancora vuoti. Tutto ciò che segue come "Assunzione" nasce dal mandato del PM; le voci che cambiano il design sono in "Domande aperte".
@@ -24,19 +24,21 @@ Destinatario: `frontend-web`. Stack: HTML/CSS/JS senza framework né build (vedi
 
 Contrasti: calcolati con la formula WCAG (tabella §8).
 
-## 3. Direzione scelta: B ("radio notturna")
+## 3. Direzione scelta: "Livelli" in lilla
 
-**Idea guida:** una radio da comodino. Grafite caldo, un solo accento ambra, e la barra di avanzamento come ago di sintonia (indice verticale sottile invece del pallino).
+**Idea guida:** una radio da comodino a piani. Ogni livello è una superficie più chiara della precedente (fondo, card, mini-player, selezionato), senza contorni decorativi; un solo accento lilla; la barra di avanzamento è un ago di sintonia (indice verticale sottile invece del pallino).
 
 **Perché non è una copia di Spotify** (controllo anti-slop):
-- accento ambra su grafite caldo, non verde su nero puro;
-- pulsante play a quadrato arrotondato (raggio 14), non cerchio; pulsanti secondari rettangolari con raggio 10, non pillole;
-- ago di sintonia (3×20 px) sulla barra, indicatore "in riproduzione" a tre barrette;
-- gerarchia con la tipografia (peso e dimensione) e con i gradini di superficie, senza ombre e senza gradienti;
+- accento lilla su grigio freddo, non verde su nero puro;
+- play a quadrato arrotondato (raggio 14), non cerchio; pulsanti secondari rettangolari con raggio 12, non pillole (la pillola è solo la voce attiva della barra);
+- ago di sintonia (3×20 px) sulla barra, riga corrente con barra laterale e tre barrette "in riproduzione";
+- gerarchia con tono delle superfici, peso e dimensione del testo, senza ombre né gradienti;
 - nessuna illustrazione decorativa: gli unici elementi grafici sono le copertine reali di YouTube e icone SVG a tratto.
 
-**Assunzioni sul layout B (dichiarate):**
-1. Il mini-player sta nel **dock inferiore, sopra la barra** (pila: video in alto, contenuto, mini-player, barra). Il mandato dice sia "sotto il video" sia "il contenuto scrolla sotto il video e sopra mini-player+barra"; ho seguito la seconda frase perché i comandi sono raggiungibili col pollice. Se serve sotto il video basta invertire l'ordine delle righe della griglia (§5.1). Vedi Domande aperte 1.
+**Decisioni dell'utente:** struttura di A (card su fondo scuro, titoli di gruppo fuori dalla card, righe con filo sottile dentro la card, mini-player come foglio rialzato con angoli superiori arrotondati, schede segmentate, barra con voce attiva in pillola tinta); colori di B (lilla `#B8A2FF`, focus giallo `#FFD978`, stati e testo di B, fondo `#0E0F11`). Assunzioni confermate: "In riproduzione" visibile, barra a tre voci, play a quadrato arrotondato, target ≥ 48 px anche nelle schede.
+
+**Assunzioni sul layout (dichiarate):**
+1. Il mini-player sta nel **dock inferiore, sopra la barra** (pila: video in alto, contenuto, mini-player, barra), per i comandi raggiungibili col pollice. Per portarlo sotto il video basta invertire l'ordine delle righe della griglia (§5.1). Vedi Domande aperte 1.
 2. **Coda** non ha voce nella barra (solo Cerca, Libreria, Impostazioni): si apre dal primo segmento di Libreria e toccando titolo/copertina del mini-player.
 3. In orizzontale il video non è a larghezza piena (vedi §5.3).
 
@@ -75,7 +77,7 @@ Flusso senza chiave: incollare un link e usare coda, playlist e riproduzione **f
 ├───────────────────────────┤
 │ .mini   mini-player       │  --mini-h (musica 100 / podcast 152)   riga auto, non scrolla
 ├───────────────────────────┤
-│ .nav    Cerca·Libreria·Imp│  --nav-h 56 + safe-area-inset-bottom   riga auto, non scrolla
+│ .nav    Cerca·Libreria·Imp│  --nav-h 60 + safe-area-inset-bottom   riga auto, non scrolla
 └───────────────────────────┘
 ```
 
@@ -86,12 +88,12 @@ Altezze (CSS px) e spazio che resta a `.screen`:
 
 | Viewport (portrait) | Video | Mini musica / podcast | Barra | Safe area (ipotesi) | `.screen` musica / podcast |
 |---|---|---|---|---|---|
-| 360×640 (disp. ≈ 600 utili) | 202,5 | 100 / 152 | 56 | 0 | ≈ 241 / ≈ 189 |
-| 393×852 (≈ 800 utili) | 221 | 100 / 152 | 56 | 0 | ≈ 423 / ≈ 371 |
-| 412×915 (≈ 860 utili) | 231,75 | 100 / 152 | 56 | 0 | ≈ 472 / ≈ 420 |
-| 320×568 (≈ 530 utili) | 200 (min) | 100 / 152 | 56 | 0 | ≈ 174 / ≈ 122 |
+| 360×640 (disp. ≈ 600 utili) | 202,5 | 100 / 152 | 60 | 0 | ≈ 237 / ≈ 185 |
+| 393×852 (≈ 800 utili) | 221 | 100 / 152 | 60 | 0 | ≈ 419 / ≈ 367 |
+| 412×915 (≈ 860 utili) | 231,75 | 100 / 152 | 60 | 0 | ≈ 468 / ≈ 416 |
+| 320×568 (≈ 530 utili) | 200 (min) | 100 / 152 | 60 | 0 | ≈ 170 / ≈ 118 |
 
-Il caso 320×568 podcast (122 px = circa due righe) è il peggiore: accettato perché lo schermo è comunque scrollabile, ma da verificare su dispositivo (Domande aperte, Non verificato).
+Il caso 320×568 podcast (118 px = circa due righe) è il peggiore: accettato perché lo schermo è comunque scrollabile, ma da verificare su dispositivo (Domande aperte, Non verificato).
 
 Altezze reali: `--mini-h-*` e `--nav-h` sono **minimi** (`min-height`), perché con la dimensione testo di Android al 200% crescono. Nessun valore fisso viene usato per calcolare il padding del contenuto (la griglia lo rende inutile).
 
@@ -126,7 +128,7 @@ A 800×360 un video a larghezza piena sarebbe alto 450 px: più dello schermo. L
 
 ### 5.4 Mini-player (portrait)
 
-Contenitore `container-type: inline-size`, sfondo `--color-surface-2`, bordo superiore 1 px `--color-border`.
+Contenitore `container-type: inline-size`, foglio rialzato `--color-surface-mini`, angoli superiori arrotondati (`--radius-lg`), nessun bordo (regole in §8.4).
 
 | Riga | Contenuto | Altezza |
 |---|---|---|
@@ -137,7 +139,7 @@ Contenitore `container-type: inline-size`, sfondo `--color-surface-2`, bordo sup
 Padding 8 px; gap tra righe 4 px → musica 100, podcast 152.
 - Container query: sotto 340 px di larghezza del mini-player la copertina sparisce, così a 320 px il titolo ha circa 136 px invece di 96.
 - Titolo con `text-overflow: ellipsis`, titolo completo in `aria-label` del pulsante info.
-- Play/Pausa: accento pieno `--color-accent`, icona `--color-on-accent`, raggio 14. Gli altri: sfondo trasparente, icona `--color-text`.
+- Play/Pausa: accento pieno `--color-accent`, icona `--color-on-accent`, raggio `--radius-play` (14). Gli altri: sfondo trasparente, icona `--color-text`.
 - Velocità: un solo pulsante che passa in ciclo tra le velocità di `getAvailablePlaybackRates()` limitate a 0,75 · 1 · 1,25 · 1,5 · 1,75 · 2 (nessun menu popup che potrebbe coprire il video). Etichetta accessibile: "Velocità 1,25×. Tocca per cambiare."
 - Barra: `<input type="range">` con etichetta "Posizione", `aria-valuetext` "12:30 di 45:10", step 1 s, area attiva alta 32 px, traccia 4 px, ago 3×20 px accento. Su un podcast la posizione si salva (necessario per "In corso", vedi Libreria).
 - Stato "caricamento brano": barra indeterminata assente, sostituita da "—:—" e Play disabilitato con `aria-busy`.
@@ -146,7 +148,7 @@ Padding 8 px; gap tra righe 4 px → musica 100, podcast 152.
 
 ### 5.5 Barra inferiore
 
-`<nav aria-label="Principale">` con tre link `#/cerca`, `#/libreria`, `#/impostazioni`, ciascuno a larghezza 1/3, `min-height: 56px` (≥ 48), icona SVG 24 px sopra, etichetta `0.8125rem` sotto. Attivo: `aria-current="page"`, colore accento, icona piena e **barra superiore 3 px** (non solo colore). Inattivo: `--color-text-secondary`.
+`<nav aria-label="Principale">` con tre link `#/cerca`, `#/libreria`, `#/impostazioni`, ciascuno a larghezza 1/3, `min-height: var(--nav-h)` (60, ≥ 48), icona SVG 24 px sopra, etichetta `0.8125rem` sotto. Attivo: `aria-current="page"`, icona e etichetta in accento dentro una pillola tinta con contorno 1 px accento (non solo colore). Inattivo: `--color-text-secondary`. Dettagli in §8.4.
 
 ## 6. Schermate
 
@@ -168,7 +170,7 @@ Posizione: il modulo del link sta **in alto sotto il campo di ricerca** se la sc
 ### 6.2 Coda (`#/libreria/coda`, primo segmento di Libreria)
 
 - Intestazione: `<h2>` "Coda" + "12 brani"; pulsanti "Riordina" (`aria-pressed`) e "Svuota".
-- `<ol>`: il brano in riproduzione è sempre evidenziato (`aria-current="true"`, sfondo `--color-surface-3`, tre barrette accento, testo "In riproduzione" nascosto visivamente). Tocco su una riga = riproduci da lì.
+- `<ol>`: il brano in riproduzione è sempre evidenziato (`aria-current="true"`, stile "riga corrente" di §8.4: tinta accento, barra laterale, tre barrette e testo "In riproduzione" visibile). Tocco su una riga = riproduci da lì.
 - **Fuori dalla modalità Riordina:** riga = [area tocco] + "Rimuovi" (✕, 48×48, etichetta "Rimuovi «titolo» dalla coda").
 - **Modalità Riordina** (nessun trascinamento obbligatorio, WCAG 2.5.7): ogni riga mostra "Sposta su" e "Sposta giù" (48×48). Il primo ha "su" in `aria-disabled`, l'ultimo "giù". Dopo lo spostamento il focus resta sul pulsante premuto (segue la riga) e un `aria-live="polite"` dice: "«Titolo» spostato in posizione 3 di 12". Il trascinamento con maniglia può essere aggiunto come scorciatoia, non è richiesto.
 - Rimuovi: immediato con toast "Rimosso «titolo». [Annulla]" (8 s, in pausa mentre ha il focus). Il focus passa alla riga successiva (o all'`<h2>` se non c'è). Rimuovere il brano in riproduzione passa al successivo.
@@ -226,46 +228,65 @@ Sezioni con `<h2>`:
 
 ## 8. Token e stile (pronti per `css/tokens.css`)
 
-Un solo tema (scuro). Contrasti calcolati con la formula WCAG (script ripetibile: stesse coppie qui sotto).
+Un solo tema (scuro). Decisione finale: **struttura a livelli** (card, superfici a toni diversi, mini-player come foglio rialzato, nessun bordo decorativo) con **tavolozza fredda-neutra con accento lilla**. I nomi dei token esistenti in `css/` restano; si aggiungono `--color-surface-mini`, `--color-accent-press`, `--color-accent-tint` e `--radius-play`.
+
+### 8.1 Scala delle superfici
+
+| Livello | Token | Hex | Dove |
+|---|---|---|---|
+| 0 Fondo | `--color-bg` | `#0E0F11` | sfondo di `.screen`, sfondo dei campi di testo |
+| 1 Card | `--color-surface-1` | `#17191C` | `.card`, `.panel`, vaschetta delle schede, barra in basso |
+| 2 Rialzato | `--color-surface-2` | `#1E2125` | hover di riga, pannello azioni in linea, banner, pannello di ricerca |
+| 3 Mini-player | `--color-surface-mini` | `#262A2F` | foglio del mini-player, filo tra righe |
+| 4 Selezionato | `--color-surface-3` | `#2F343A` | scheda selezionata, hover/premuto di pulsanti, traccia dei meter |
+| Tinta accento | `--color-accent-tint` | `#2D2C3B` (16% di `#B8A2FF` su `#17191C`, in oklab) | riga corrente, pillola della voce attiva in barra |
+
+Rapporti tra gradini consecutivi: 1,09 (0→1), 1,09 (1→2), 1,12 (2→3), 1,15 (3→4); mini-player su fondo 1,33; mini-player su barra (livello 1) 1,22. Sono gradini sottili, come nella direzione A mostrata nei mockup, e reggono la separazione perché si sommano ai raggi (16 px), ai vuoti tra gruppi (24 px) e al fatto che ogni livello è un'area, non un contorno. Rischio: su display LCD con luminosità bassa o in pieno sole il gradino 0→1 (1,09) si vede poco; la gerarchia resta leggibile perché i titoli di gruppo stanno fuori dalla card. Se alla prova su telefono non basta, il primo intervento è portare la card a `#191C20` (1,12), da ricontrollare.
+
+### 8.2 Blocco token
 
 ```css
 :root {
   color-scheme: dark;
 
-  /* Superfici (grafite caldo, a gradini; nessuna ombra per l'elevazione) */
-  --color-bg:        #0E0F11;
-  --color-surface-1: #17191C;   /* card, righe */
-  --color-surface-2: #1F2226;   /* mini-player, barra, campi */
-  --color-surface-3: #2A2E33;   /* riga attiva, pulsante premuto */
-  --color-video-bg:  #000000;
+  /* Superfici a livelli (grigi freddi, nessuna ombra per l'elevazione) */
+  --color-bg:           #0E0F11;   /* 0 fondo */
+  --color-surface-1:    #17191C;   /* 1 card, barra in basso */
+  --color-surface-2:    #1E2125;   /* 2 rialzato: hover riga, azioni in linea, banner */
+  --color-surface-mini: #262A2F;   /* 3 foglio del mini-player */
+  --color-surface-3:    #2F343A;   /* 4 selezionato, hover/premuto, traccia meter */
+  --color-video-bg:     #000000;
 
   /* Testo */
   --color-text:           #F2EFEA;
   --color-text-secondary: #A9AEB5;
   --color-text-disabled:  #7A8088;   /* esente da 1.4.3 */
 
-  /* Accento (ambra) */
-  --color-accent:    #F5A524;
-  --color-accent-hi: #FFB84D;        /* hover/pressed del pulsante pieno */
-  --color-on-accent: #14110B;
+  /* Accento (lilla) */
+  --color-accent:       #B8A2FF;
+  --color-accent-hi:    #CDBCFF;     /* hover del pulsante pieno */
+  --color-accent-press: #A089F2;     /* premuto del pulsante pieno */
+  --color-on-accent:    #180F35;
+  --color-accent-tint:  color-mix(in oklab, var(--color-accent) 16%, var(--color-surface-1));
+                                     /* fallback senza color-mix: #2D2C3B */
 
-  /* Stato */
+  /* Stato (sempre con icona e testo) */
   --color-danger:  #FF8A80;
-  --color-success: #6FD8A0;
+  --color-success: #7FDCA4;
   --color-warning: #F2D064;
 
   /* Contorni e focus */
-  --color-border:    #3A3F45;        /* decorativo (separatori) */
-  --color-border-ui: #6C737B;        /* contorno di campi e pulsanti: 3:1 */
-  --color-focus:     #A9D4FF;
-  --color-toast-bg:  #2F343A;
+  --color-border:    #262A2F;        /* filo tra righe dentro la card: decorativo */
+  --color-border-ui: #7A8189;        /* contorno di campi e pulsanti secondari: >= 3:1 su ogni superficie */
+  --color-focus:     #FFD978;
+  --color-toast-bg:  #363B42;
 
   /* Tipografia */
   --font-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --text-xs: 0.8125rem;  /* 13: etichette barra, meta */
-  --text-sm: 0.875rem;   /* 14: secondario */
+  --text-sm: 0.875rem;   /* 14: secondario, titoli di gruppo */
   --text-md: 1rem;       /* 16: base */
-  --text-lg: 1.125rem;   /* 18: titolo riga, pulsanti */
+  --text-lg: 1.125rem;   /* 18: titolo riga, titolo sezione */
   --text-xl: 1.375rem;   /* 22: h1 schermata */
   --weight-regular: 400; --weight-semibold: 600; --weight-bold: 700;
   --leading-tight: 1.25; --leading-body: 1.5;
@@ -275,10 +296,11 @@ Un solo tema (scuro). Contrasti calcolati con la formula WCAG (script ripetibile
   --space-5: 24px; --space-6: 32px; --space-7: 48px;
 
   /* Raggi */
-  --radius-sm: 6px;    /* copertine */
-  --radius-md: 10px;   /* pulsanti, campi, card */
-  --radius-lg: 14px;   /* pulsante play */
-  --radius-pill: 999px;/* solo meter/barre di stato */
+  --radius-sm: 6px;     /* copertine */
+  --radius-md: 12px;    /* pulsanti, campi, schede, toast */
+  --radius-lg: 16px;    /* card, vaschetta schede, angoli superiori del mini-player */
+  --radius-play: 14px;  /* pulsante play (quadrato arrotondato) */
+  --radius-pill: 999px; /* pillola della barra, meter */
 
   /* Layout */
   --safe-top:    env(safe-area-inset-top, 0px);
@@ -290,8 +312,8 @@ Un solo tema (scuro). Contrasti calcolati con la formula WCAG (script ripetibile
   --mini-h-music:   100px;
   --mini-h-podcast: 152px;
   --mini-h-land:    120px;
-  --nav-h:       56px;
-  --target:      48px;           /* tocco minimo operativo */
+  --nav-h:       60px;             /* era 56 */
+  --target:      48px;
   --land-video-w: max(356px, min(46vw,
       calc((100dvh - var(--mini-h-land) - var(--safe-top) - var(--safe-bottom)) * 16 / 9)));
 
@@ -301,34 +323,123 @@ Un solo tema (scuro). Contrasti calcolati con la formula WCAG (script ripetibile
 }
 @media (prefers-reduced-motion: reduce) { :root { --dur-fast: 0ms; --dur-base: 0ms; } }
 @media (prefers-contrast: more) {
-  :root { --color-text-secondary: #D0D4D9; --color-border: #6C737B; --color-border-ui: #9AA1A9; }
+  :root { --color-text-secondary: #D0D4D9; --color-border: #7A8189; --color-border-ui: #9AA1A9; }
 }
 ```
 
-Tipografia: **Atkinson Hyperlegible Next** (variabile, solo sottoinsieme latino, `font-display: swap`, file in `fonts/` self-hosted), scelto per la leggibilità di titoli lunghi in schermo piccolo. Stack di sistema come fallback. Licenza: da verificare (la famiglia risulta con licenza OFL, ma non l'ho controllata). Nessun font da CDN. Vedi Domande aperte 3.
+Correzioni rispetto alle tavolozze di partenza (dichiarate):
+- `--color-border-ui` passa da `#6C737B` (tavolozza B) a **`#7A8189`**: `#6C737B` dava 2,62 su `surface-3` e 2,85 sulla tinta, quindi falliva sul pulsante premuto e sulla scheda selezionata. Con `#7A8189` il minimo è 3,18.
+- `--color-border` smette di essere un contorno visibile (`#3A3F45` della B) e diventa il filo `#262A2F` tra le righe, 1,22 su card. È decorativo: nessuna informazione dipende da esso. Con `prefers-contrast: more` torna a `#7A8189`.
+- `--color-success` è `#7FDCA4` (B) e non `#6FD8A0` del tema precedente.
+- Il ciano e il bianco del focus di A non si usano: focus `#FFD978`.
+- `--color-toast-bg` sale da `#2F343A` a `#363B42`: deve staccarsi dal fondo (1,70) e dalla card (1,56) e mantenere ≥ 4,5 per l'azione "Annulla" in accento (5,19).
 
-Contrasti calcolati (soglia 4,5 testo, 3 componenti):
+### 8.3 Contrasti definitivi (WCAG 2.2, formula ufficiale, calcolati con script)
 
-| Coppia | Rapporto |
+Testo e icone informative (soglia 4,5; 3 per i componenti):
+
+| Primo piano | Hex | bg | card (1) | rialzato (2) | mini | selezionato (3) | tinta |
+|---|---|---|---|---|---|---|---|
+| `--color-text` | `#F2EFEA` | 16,72 | 15,36 | 14,09 | 12,59 | 10,94 | 11,93 |
+| `--color-text-secondary` | `#A9AEB5` | 8,59 | 7,89 | 7,24 | 6,47 | 5,62 | 6,13 |
+| `--color-accent` (testo, icone, ago) | `#B8A2FF` | 8,81 | 8,09 | 7,43 | 6,63 | 5,77 | 6,29 |
+| `--color-danger` | `#FF8A80` | 8,40 | 7,72 | 7,08 | 6,32 | 5,50 | 5,99 |
+| `--color-warning` | `#F2D064` | 12,77 | 11,73 | 10,76 | 9,61 | 8,36 | 9,11 |
+| `--color-success` | `#7FDCA4` | 11,58 | 10,63 | 9,75 | 8,71 | 7,58 | 8,26 |
+| `--color-border-ui` (contorni, min 3) | `#7A8189` | 4,87 | 4,47 | 4,10 | 3,66 | 3,18 | 3,47 |
+| `--color-focus` (min 3) | `#FFD978` | 14,11 | 12,96 | 11,89 | 10,62 | 9,23 | 10,06 |
+| `prefers-contrast: more`: border-ui | `#9AA1A9` | 7,35 | 6,75 | 6,19 | 5,53 | 4,81 | 5,24 |
+| `prefers-contrast: more`: text-secondary | `#D0D4D9` | 12,88 | 11,83 | 10,85 | 9,69 | 8,43 | 9,19 |
+
+Tutte le celle sono sopra la rispettiva soglia. Il testo disabilitato `#7A8088` (4,81 / 4,42 / 4,06 / 3,62 / 3,15 / 3,43 su bg / card / rialzato / mini / selezionato / tinta) è esente da 1.4.3 per i controlli disabilitati; non va usato per testo che porta informazione.
+
+Altre coppie:
+
+| Coppia | Rapporto | Soglia | Esito |
+|---|---|---|---|
+| `--color-on-accent` `#180F35` su `--color-accent` (normale) | 8,33 | 4,5 | OK |
+| su `--color-accent-hi` `#CDBCFF` (hover) | 10,56 | 4,5 | OK |
+| su `--color-accent-press` `#A089F2` (premuto) | 6,35 | 4,5 | OK |
+| Pulsante pieno (accento) contro la superficie su cui sta: card / mini | 8,09 / 6,63 | 3 | OK |
+| Ago `--color-accent` sul foglio mini-player | 6,63 | 3 | OK |
+| Traccia della barra `--color-border-ui` sul mini-player | 3,66 | 3 | OK |
+| Ago contro la traccia (alto 20 px, la traccia 4 px: l'ago sporge sul mini-player) | 1,81 | n/d | l'ago si legge contro il foglio (6,63), non contro la traccia |
+| Barra laterale della riga corrente (accento su tinta) | 6,29 | 3 | OK |
+| Pillola attiva: contorno 1 px accento su card | 8,09 | 3 | OK |
+| Riempimento meter (accento) su traccia `surface-3` | 5,77 | 3 | OK |
+| Traccia meter `surface-3` su card | 1,40 | 3 | **sotto soglia**: dichiarato. Il valore è comunicato dal riempimento (8,09 su card) e dal testo "n / tetto"; la traccia vuota non è l'unico indicatore |
+| Anello focus `#FFD978` direttamente sull'accento pieno | 1,60 | 3 | **non ammesso**: l'anello sta sempre all'esterno con `outline-offset: 2px`, quindi appoggia su card/mini/bg (≥ 10,62) |
+| Toast: `--color-text` su `#363B42` | 9,84 | 4,5 | OK |
+| Toast: `--color-text-secondary` | 5,06 | 4,5 | OK |
+| Toast: azione "Annulla" in accento | 5,19 | 4,5 | OK |
+| Toast: errore `--color-danger` | 4,94 | 4,5 | OK |
+| Toast contro il fondo / contro la card | 1,70 / 1,56 | n/d | forma separata, nessun contorno richiesto: il toast contiene solo testo e un pulsante testuale |
+| Barra in basso, voce inattiva (`--color-text-secondary` su card) | 7,89 | 4,5 | OK |
+| Barra in basso, voce attiva (accento su tinta) | 6,29 | 4,5 | OK |
+
+Controlli da ripetere a codice finito (non possibili senza interfaccia reale): contrasto effettivo della tinta nei browser che non supportano `color-mix` (fallback `#2D2C3B` indicato; è il valore calcolato qui).
+
+Tipografia: **Atkinson Hyperlegible Next** (variabile, solo sottoinsieme latino, `font-display: swap`, file in `fonts/` self-hosted), scelto per la leggibilità di titoli lunghi in schermo piccolo. Stack di sistema come fallback; senza approvazione dell'asset resta solo lo stack di sistema. Licenza: da verificare. Vedi Domande aperte 3.
+
+Focus: anello 3 px `--color-focus`, `outline-offset: 2px`, su `:focus-visible` di tutti gli elementi, mai `outline: none` senza sostituto. Forced colors: i pulsanti hanno `border: 1px solid transparent`.
+
+### 8.4 Regole per componente (tema a livelli)
+
+Regola generale: **la separazione la fa il tono della superficie, non il contorno.** Nessuna ombra, nessun gradiente, nessun bordo decorativo. Gli unici contorni visibili sono quelli che servono a riconoscere un controllo (`--color-border-ui`, ≥ 3:1). Tutti i target ≥ 48 px.
+
+| Componente | Regola |
 |---|---|
-| `--color-text` su bg / surface-1 / surface-2 / surface-3 | 16,72 / 15,36 / 13,92 / 11,91 |
-| `--color-text-secondary` su bg / surface-1 / surface-2 / surface-3 | 8,59 / 7,89 / 7,15 / 6,12 |
-| `--color-accent` (testo/icone) su bg / surface-1 / surface-2 / surface-3 | 9,40 / 8,63 / 7,82 / 6,69 |
-| `--color-on-accent` su `--color-accent` / `--color-accent-hi` | 9,23 / 10,96 |
-| `--color-danger` su surface-1 / surface-2 | 7,72 / 7,00 |
-| `--color-success` su surface-1; `--color-warning` su surface-2 | 10,07; 10,63 |
-| `--color-focus` su bg / surface-1 / surface-3 | 12,37 / 11,36 / 8,81 |
-| `--color-border-ui` su bg / surface-1 / surface-2 (componenti, min 3) | 4,00 / 3,67 / 3,33 |
-| Traccia barra `--color-border-ui` su surface-2 | 3,33 |
-| Testo toast su `--color-toast-bg`; accento su toast | 10,94; 6,15 |
+| **Schermata** `.screen` | Sfondo `--color-bg`. Padding `16 12 32`. Gruppi separati da 24 px. `h1` 22 px con padding laterale 4. |
+| **Gruppo** `.group` | Colonna: titolo di gruppo **fuori e sopra la card**, poi card; gap 8 px. Titolo `.group__title`: 14 px, peso 600, `--color-text-secondary`, tracking .02em, padding laterale 4; il conteggio ("12 brani") 400. Titolo di sezione importante (`.group-head`, Coda, Playlist, Impostazioni): 18 px in `--color-text`, con i pulsanti di gruppo a destra (a capo se manca spazio). Il titolo è un `h2`. |
+| **Card** `.card` / **pannello** `.panel` | `--color-surface-1`, raggio 16, nessun contorno. `.card` contiene righe (overflow nascosto per gli angoli); `.panel` contiene moduli, padding 16, gap 12. Il pannello di ricerca usa `--color-surface-2` e i campi `--color-bg`. |
+| **Righe** `.row` | Dentro la card, divise da un filo 1 px `--color-border` (decorativo, 1,22 su card). Altezza min 64. Hover/premuto su `.row__main`: `--color-surface-2`. Pannello azioni in linea (`.row__actions`): `--color-surface-2`, padding 12, pulsanti `.btn--sm` a capo. Nessun filo sotto l'ultima riga. |
+| **Riga corrente** `[aria-current="true"]` | Sfondo `--color-accent-tint`, barra sinistra 4 px accento (`box-shadow: inset 4px 0 0`), copertina su `--color-surface-1`, tre barrette `.eq` accento (statiche con `prefers-reduced-motion`) e l'etichetta **"In riproduzione" visibile** (13 px, 600, accento) nella riga meta, prima del canale. Titolo `--color-text`. Nessun cambio all'hover: la riga resta com'è. Tre indicatori non cromatici: barra, barrette e testo. |
+| **Schede segmentate** `.tabs` / `.tab` | Vaschetta `--color-surface-1`, raggio 16, padding 4, gap 4 (senza `overflow: hidden`, così l'anello di focus non viene tagliato). Scheda: **min-height 48** (era 44 in A), raggio 12, trasparente, testo `--color-text-secondary` 600. Selezionata: sfondo `--color-surface-3`, testo accento, sottolineatura interna 3 px accento (`inset 0 -3px 0`). Hover non selezionata: `--color-surface-2`. Le sotto-schede Episodi/Serie e i segmenti di Libreria usano lo stesso componente. |
+| **Pulsanti** `.btn` | Secondario: trasparente, contorno 1 px `--color-border-ui`, testo `--color-text`, 600, raggio 12, min-height 48, padding 0 16. Hover e premuto: `--color-surface-3` (premuto anche contorno `--color-text`). `aria-pressed="true"`: `--color-surface-3` con contorno accento. Primario `.btn--primary`: `--color-accent`, testo `--color-on-accent`, contorno trasparente; hover `--color-accent-hi`; premuto `--color-accent-press`. **Un solo primario per schermata o per gruppo.** `.btn--danger`: come secondario con testo `--color-danger`. `.btn--wide` (es. "Altri risultati"): a tutta larghezza, sfondo `--color-surface-1`, nessun contorno. Disabilitato: testo `--color-text-disabled`, contorno `--color-border`, nessun hover. |
+| **Pulsanti icona** `.icon-btn` | 48×48, raggio 12, trasparenti, icona `--color-text`; hover e premuto `--color-surface-3`. Play `.icon-btn--play`: quadrato arrotondato, raggio `--radius-play` (14), accento pieno, icona `--color-on-accent`, hover/premuto come il primario. |
+| **Campi** `.field` | min-height 48, sfondo `--color-bg`, contorno 1 px `--color-border-ui`, raggio 12, padding 0 12. Errore: contorno 2 px `--color-danger` più icona e testo sotto. Label sempre visibile sopra (14 px, 600, secondario). |
+| **Mini-player** `.mini` | Foglio rialzato: `--color-surface-mini`, **nessun bordo superiore**, raggio 16 solo agli angoli superiori (`16 16 0 0`), padding `8 8 4`. Titolo 600, canale secondario. Copertina 48×48 su `--color-surface-3`. Tempi 13 px secondario. Barra: traccia 4 px `--color-border-ui`, ago 3×20 accento. Pulsanti del podcast (−15, +30, velocità): `.btn` secondari a larghezza uguale. Altezze minime invariate (100 / 152 / 120). Il foglio non copre il video: sta nella sua riga della griglia. |
+| **Barra in basso** `.nav` | Livello 1 (`--color-surface-1`), nessun bordo, `min-height: var(--nav-h)` (60) più safe-area. **Tre voci**: Cerca, Libreria, Impostazioni. Voce: colonna centrata, icona 24 px dentro una pillola 56×32 (raggio pillola), etichetta 13 px. Inattiva: tutto `--color-text-secondary`, pillola trasparente. **Attiva** (`aria-current="page"`): pillola `--color-accent-tint` con contorno interno 1 px accento, icona piena e etichetta in accento 600. Il tocco copre tutta la colonna (≥ 88×60). |
+| **Impostazioni** | Ogni sezione è un gruppo: titolo `h2` fuori, card sotto. *Chiave API*: pannello con campo, "Mostra/Nascondi" (secondario, `aria-pressed`), "Salva" (primario), "Verifica", "Rimuovi chiave" (`.btn--danger`). *Quota*: una card con due `.quota-row` (etichetta, meter alto 10 px con traccia `--color-surface-3` e riempimento accento, testo "n / tetto · stato"); stato "Quasi esaurita" in `--color-warning` con icona, "Esaurita" in `--color-danger` con icona. *Cache* e *Informazioni*: card con righe a filo; "Svuota cache" secondario nella riga. Banner (quota esaurita, avvisi): `--color-surface-2`, testo e icona `--color-warning`, raggio 12. |
+| **Toast** `.toast` | Dentro `.toast-host` (assoluto in basso in `.screen`). Sfondo `--color-toast-bg`, testo `--color-text`, raggio 12, padding `8 8 8 16`, nessun contorno né ombra. Con azione: testo a sinistra, a destra pulsante di testo "Annulla" **min 48×48**, testo accento 600, hover `--color-surface-3`. Errore: icona e testo in `--color-danger`, `role="alert"`. Durata ≥ 6 s, in pausa con focus o tocco. |
+| **"Riproduci tutti"** | In dettaglio playlist e in "Serie": riga di pulsanti sopra la card dei brani, `.button-row` a capo. "Riproduci tutti" è l'unico primario (accento, icona play a sinistra); "Aggiungi tutto in coda" è secondario. Etichetta accessibile con il contesto: "Riproduci tutti i brani di «Nome»". Con 0 brani: `aria-disabled` e testo disabilitato. |
+| **Stati vuoti, errore, caricamento** | Sempre dentro una card `--color-surface-1` (blocco centrato, titolo 18, riga di aiuto secondaria, un solo pulsante primario). Scheletri: righe con barre `--color-surface-3` dentro la card, senza shimmer con `prefers-reduced-motion`. Riquadro di errore: `--color-surface-2`, icona e titolo `--color-danger`. |
 
-Nota focus: l'anello (3 px `--color-focus`, offset 2 px che lascia vedere lo sfondo) ha contrasto 1,32 se appoggiato direttamente sull'accento pieno. Per questo l'anello **non** tocca mai il riempimento accento: va sempre all'esterno con l'offset. `:focus-visible` su tutti gli elementi, mai `outline: none` senza sostituto.
+### 8.5 Fase 3: playlist, import/export, "Ascoltati" nello stesso stile
 
-Forced colors: i pulsanti hanno `border: 1px solid transparent` così il bordo compare in High Contrast.
+Tutte le schermate di Libreria usano il guscio descritto sopra: `h1` "Libreria", schede segmentate **Coda · Playlist · Ascoltati** (48 px), poi gruppi con titolo fuori e card sotto. Nessun elemento nuovo di libreria UI: si riusano `.group`, `.card`, `.row`, `.btn`, `.field`, `.tabs`, `.toast`.
+
+**Elenco playlist** (`#/libreria/playlist`)
+- Gruppo "Le tue playlist" + conteggio ("3 playlist"); a destra del titolo il pulsante secondario "Nuova playlist" (`aria-expanded`).
+- "Nuova playlist" apre **in alto, sopra la card**, un `.panel` in `--color-surface-2`: label "Nome", campo (max 60), pulsanti "Crea" (primario) e "Annulla". Errori sotto il campo con icona e `aria-invalid`.
+- Card di righe. Riga: `.row__main` (altezza 64, senza copertina: quadrato 48×48 `--color-surface-3` con icona playlist, `aria-hidden`), nome in 600 (2 righe, ellipsis), meta "12 brani · 48 min" secondaria; a destra `.icon-btn` "Azioni per «Nome»" (`aria-expanded`). Il tocco sulla riga apre il dettaglio.
+- Azioni: `.row__actions` su `--color-surface-2` con "Rinomina" e "Elimina" (testo `--color-danger`).
+- **Rinomina**: la riga diventa un `.panel` in linea su `--color-surface-2` con campo precompilato e "Salva" (primario) / "Annulla"; focus nel campo, Esc annulla.
+- **Elimina con conferma**: la riga si sostituisce con un riquadro in `--color-surface-2`: testo "Eliminare «Nome»? I brani non vengono cancellati da YouTube." e due pulsanti, "Elimina" (`.btn--danger` con contorno) e "Annulla"; il focus parte su "Annulla". Dopo l'eliminazione, toast "Playlist «Nome» eliminata. [Annulla]" per 8 s.
+- Vuoto: card con "Non hai ancora playlist." e primario "Crea la prima".
+
+**Dettaglio playlist** (`#/libreria/playlist/<id>`)
+- In cima "‹ Playlist" (`.btn` testuale, 48 px), `h2` con il nome (22 px), meta "12 brani · 48 min".
+- Riga di pulsanti: "Riproduci tutti" (primario) e "Aggiungi tutto in coda" (secondario).
+- Gruppo "Brani" + card di righe come in Coda: tocco = riproduci da lì, "Rimuovi" 48×48, "Riordina" con "Sposta su/giù" (stesse regole e live region di §6.2). La riga che sta suonando ha lo stile di riga corrente.
+- Rinomina ed Elimina si ripetono qui come pulsanti secondari in fondo alla pagina, nel gruppo "Gestisci playlist" (stessa conferma in linea).
+- Vuoto: "Questa playlist è vuota. Aggiungi brani da Cerca." con link primario "Vai a Cerca".
+
+**Importa / Esporta JSON** (in fondo a Playlist, gruppo "Backup")
+- Card con due righe. Riga 1: testo "Esporta tutte le playlist" + pulsante secondario "Esporta (JSON)"; dopo il click toast "Esportate 3 playlist". Riga 2: label visibile "Importa da file", `<input type="file" accept="application/json,.json">` stilizzato come `.field` (contorno `--color-border-ui`, min 48), con il testo del file scelto.
+- Dopo la scelta: riquadro di riepilogo in linea su `--color-surface-2`: "3 playlist, 41 brani. I nomi uguali diventano «Nome (2)»." con "Unisci" (primario) e "Annulla". Esito: toast "Importate 3 playlist".
+- Errore: `.field-error` con icona e testo `--color-danger` sotto il campo, `aria-describedby`: "File non valido: non è un export di myMPlayer." / "Il file supera 1 MB."
+
+**"Ascoltati"** (`#/libreria/ascoltati`, e stato nelle liste dei podcast)
+- Gruppi "In corso" e "Finiti", ciascuno con titolo fuori e card. Riga come risultato podcast: copertina 80×45, titolo, meta con stato **testuale**: "In corso · 12:30 di 45:10" oppure "Ascoltato". Sotto la meta, per "In corso", una barretta 3 px (traccia `--color-surface-3`, riempimento accento) che non è l'unico indicatore.
+- Azioni in linea (`.row__actions`): "Riprendi" (primario nel pannello, solo per "In corso"), "Segna come non ascoltato" (secondario). Un episodio "Ascoltato" nelle liste di Cerca mostra l'icona spunta con `--color-success` e il testo "Ascoltato" nella meta; la riga non si attenua (il testo resta ≥ 4,5).
+- Se l'episodio sta suonando, vale lo stile di riga corrente.
+- Vuoto: card con "Qui compaiono gli episodi che ascolti."
+
 
 ## 9. Accessibilità (WCAG 2.2 AA)
 
-- Target: tutti i comandi ≥ 48×48 (minimo richiesto 24×24, 2.5.8); barra 56 px di altezza; distanza tra target ≥ 4 px.
+- Target: tutti i comandi ≥ 48×48 (minimo richiesto 24×24, 2.5.8); barra 60 px di altezza, schede segmentate 48 px; distanza tra target ≥ 4 px.
 - Tastiera/TalkBack: ordine DOM = visivo; skip link "Vai al contenuto"; landmark `header/main/region/nav`; tablist con frecce (APG), Home/End; ogni azione ha un'alternativa ai gesti (2.5.1) e al trascinamento (2.5.7).
 - Focus non oscurato (2.4.11): non c'è nulla di fisso sopra `.screen`; `scroll-padding` su `.screen` pari a `--space-4` per le righe.
 - Focus dopo le azioni: apertura "Azioni" → primo pulsante; conferma di eliminazione → "Annulla"; rimozione → riga successiva; cambio schermata → `<h1>`.
@@ -349,7 +460,7 @@ Forced colors: i pulsanti hanno `border: 1px solid transparent` così il bordo c
 - Iframe: `title="Video: player YouTube"`, `referrerpolicy="strict-origin-when-cross-origin"`, `allow` minimo (`autoplay; encrypted-media`). Se la creazione con `YT.Player('div')` non permette di impostarli prima del caricamento, il frontend può creare lui l'`<iframe>` con `enablejsapi=1` e passarlo a `YT.Player`. Da verificare dal frontend.
 - CSP (via `<meta http-equiv>` su GitHub Pages): `default-src 'self'`; `script-src 'self' https://www.youtube.com https://s.ytimg.com`; `frame-src https://www.youtube.com`; `connect-src https://www.googleapis.com`; `img-src 'self' https://i.ytimg.com data:`; `style-src 'self'`. **Elenco non verificato**: il frontend e il `security-reviewer` lo provano sul sito reale. Attenzione: una CSP troppo stretta rompe il player.
 - Segreto: la chiave API vive in `localStorage` (inevitabile senza backend); mitigazione = restrizione per referrer nella Cloud Console. Questa parte passa dal `security-reviewer`.
-- Manifest: `manifest.webmanifest` con `display: standalone`, `theme_color` e `background_color` = `#0E0F11`, icone 192 e 512 (da produrre). Necessario perché l'app "Aggiunta alla Home" si apra in standalone.
+- Manifest: `manifest.webmanifest` con `display: standalone`, `theme_color` e `background_color` = `#0E0F11` (già coerente col nuovo fondo), icone 192 e 512 (da produrre). Necessario perché l'app "Aggiunta alla Home" si apra in standalone.
 - `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. Non usare `interactive-widget=resizes-content`: con la tastiera aperta il video e il dock riempirebbero lo schermo. Il campo di ricerca sta in alto in `.screen`, quindi resta visibile.
 
 ## 11. Note di handoff
@@ -358,7 +469,7 @@ Forced colors: i pulsanti hanno `border: 1px solid transparent` così il bordo c
 
 | Blocco | File CSS | Modulo JS suggerito |
 |---|---|---|
-| Token | `css/tokens.css` (§8) | – |
+| Token | `css/tokens.css` (§8.2) | – |
 | Reset, tipografia, focus, `.sr-only`, skip link | `css/base.css` | – |
 | Griglia del guscio, `.player`, `.screen`, `.nav`, orizzontale | `css/screens.css` (sezione "shell") | `js/router.js`, `js/app.js` |
 | Pulsante, campo, tab, riga, toast, scheletro, meter, mini-player | `css/components.css` | `js/ui/*.js`, `js/player.js`, `js/toast.js` |
@@ -383,17 +494,21 @@ Forced colors: i pulsanti hanno `border: 1px solid transparent` così il bordo c
 3. **Font.** Posso proporre di aggiungere in `fonts/` un file woff2 (Atkinson Hyperlegible Next, sottoinsieme latino ~40 KB). Non è una dipendenza di codice ma è un asset nuovo. Senza approvazione resta lo stack di sistema.
 4. **Orizzontale e comportamenti.** (a) In orizzontale il video non è a larghezza piena (necessario per stare nello schermo). (b) Vuoi il pulsante a schermo intero di YouTube (fs=1, copre tutto per scelta dell'utente) o disattivato (fs=0)? Consiglio fs=0, perché rispetta "iframe sempre nell'interfaccia". (c) Il tasto Indietro: ricomincia il brano se oltre 3 s, altrimenti brano precedente. Va bene?
 
+5. **Traccia del meter sotto 3:1.** Per la quota la traccia vuota (`--color-surface-3` su card) ha 1,40: il valore resta chiaro dal riempimento e dal testo. Se vuoi la traccia a 3:1 serve `--color-border-ui`, più pesante visivamente. Consiglio: lasciare così.
+6. **Gradino fondo → card (1,09).** Se sul telefono la card si distingue poco, passare a `#191C20`. Decidi dopo averla vista.
+
 Cosa posso fare già senza risposte: tutto, con i default sopra dichiarati.
 
 ## 13. Non verificato
 
-- **Aspetto visivo:** nessun mockup HTML né screenshot Playwright creati in questa sessione. Numeri di layout calcolati a mano. Va controllato su dispositivo.
-- Altezze utili reali di Brave standalone su Android (barra di stato, barra di navigazione) e safe-area: ipotesi.
+- **Aspetto visivo:** i mockup A e B sono stati eliminati dopo la scelta e non esiste un mockup della combinazione finale (livelli A con colori B). Nessuno screenshot della combinazione. La tinta (`#2D2C3B`), i gradini di superficie e i contrasti sono calcolati, non visti: va controllato su telefono, in particolare la distinzione tra fondo e card (1,09).
+- Altezze utili reali di Brave standalone su Android (barra di stato, barra di navigazione) e safe-area: ipotesi. La barra a 60 px (era 56) toglie 4 px a `.screen`: tabella §5.1 ricalcolata a mano.
 - Comportamento di `overscroll-behavior` contro il "tira per aggiornare" in Brave standalone.
-- Supporto browser di container query e `dvh` su Brave Android (Chromium): atteso, non consultato su caniuse.
+- Supporto browser di container query, `color-mix()` e `dvh` su Brave Android (Chromium): atteso, non consultato su caniuse. Per `color-mix` c'è il fallback `#2D2C3B`.
 - Licenza di Atkinson Hyperlegible Next e disponibilità del file woff2.
 - Elenco CSP e attributi `title`/`allow` sull'iframe creato da `YT.Player`.
-- Contatori di quota: stima locale; la regola "100 ricerche al giorno" dipende dalla pagina di quota consultata oggi e può cambiare.
+- Contatori di quota: stima locale; la regola "100 ricerche al giorno" dipende dalla pagina di quota consultata e può cambiare.
+- Fase 3 (playlist, import/export, Ascoltati): specificata solo a parole, mai disegnata.
 
 ## 14. Fonti
 

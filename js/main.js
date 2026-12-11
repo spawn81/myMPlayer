@@ -230,8 +230,9 @@ const ctx = {
   playQueueAt,
   /**
    * "Riproduci tutti": mette gli elementi dopo il brano corrente (ordine
-   * dell'elenco, senza duplicati, fino al limite) e avvia il primo. Una sola
-   * ricarica della playlist. Restituisce l'esito di insertManyAfterCurrent o null.
+   * dell'elenco, senza duplicati, fino al limite) e avvia il primo. Se il primo è
+   * già il brano in corso, non lo riavvia: la playlist si ricarica dallo stesso
+   * secondo e con lo stesso stato (mode 'keep'). Una sola ricarica della playlist. Restituisce l'esito di insertManyAfterCurrent o null.
    */
   playAll(items) {
     if (!requirePlayer()) return null;
@@ -241,7 +242,7 @@ const ctx = {
       return null;
     }
     if (result.added.length === 0) playQueueAt(result.queue.index);
-    else commit(result.queue, { mode: 'play' });
+    else commit(result.queue, { mode: result.continuesCurrent ? 'keep' : 'play' });
     feedback.toast(playAllMessage(result));
     return result;
   },

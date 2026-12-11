@@ -55,10 +55,11 @@ body {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scroll-padding: var(--space-4);
-  padding: var(--space-4) max(var(--space-4), var(--safe-right)) var(--space-7) max(var(--space-4), var(--safe-left));
+  padding: var(--space-4) max(var(--space-3), var(--safe-right)) var(--space-6) max(var(--space-3), var(--safe-left));
+  background: var(--color-bg);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .screen:focus {
@@ -66,6 +67,7 @@ body {
 }
 
 .screen__title {
+  padding-inline: var(--space-1);
   font-size: var(--text-xl);
   line-height: var(--leading-tight);
 }
@@ -96,19 +98,18 @@ body {
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface-1);
 }
 
-.link-section {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
+.panel--raised {
+  background: var(--color-surface-2);
 }
 
 .results {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 /* ---------- orizzontale: due colonne ---------- */
@@ -121,41 +122,33 @@ body {
       "mini stage"
       ". nav";
   }
-
   .player {
     grid-area: player;
     --video-h: max(var(--video-min-h), calc((var(--land-video-w) - var(--safe-left)) * 9 / 16));
   }
-
   .stage {
     grid-area: stage;
   }
-
   .mini {
     grid-area: mini;
     align-self: start;
     min-height: var(--mini-h-land);
   }
-
   .nav {
     grid-area: nav;
   }
-
   .mini__cover {
     display: none;
   }
-
   .mini__top {
     flex-wrap: wrap;
     justify-content: center;
   }
-
   .mini__info {
     flex-basis: 100%;
   }
-
   .screen {
-    padding-right: max(var(--space-4), var(--safe-right));
-    padding-left: var(--space-4);
+    padding-right: max(var(--space-3), var(--safe-right));
+    padding-left: var(--space-3);
   }
 }

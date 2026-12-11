@@ -338,3 +338,32 @@ test('insertManyAfterCurrent su coda vuota parte da 0 e non modifica la coda ori
   assert.equal(r.queue.index, 0);
   assert.deepEqual(q, { items: [], index: -1 });
 });
+test('insertManyAfterCurrent: se il primo è il brano corrente lo conserva e accoda gli altri dopo di lui', () => {
+  const q = playNow(items, B);
+  const D = 'ddddddddddd';
+  const E = 'eeeeeeeeeee';
+  const r = insertManyAfterCurrent(q, [{ id: B, title: 'B' }, { id: D, title: 'D' }, { id: E, title: 'E' }]);
+  assert.deepEqual(idsOf(r.queue), [A, B, D, E, C]);
+  assert.equal(r.queue.index, q.index);
+  assert.equal(currentItem(r.queue).id, B);
+  assert.equal(r.startId, B);
+  assert.equal(r.duplicates, 1);
+  assert.deepEqual(r.added.map((item) => item.id), [D, E]);
+  assert.equal(r.continuesCurrent, true);
+});
+test('insertManyAfterCurrent: continuesCurrent è false se il primo non è il corrente o è non riproducibile', () => {
+  const q = playNow(items, A);
+  assert.equal(insertManyAfterCurrent(q, [{ id: 'ddddddddddd' }]).continuesCurrent, false);
+  assert.equal(insertManyAfterCurrent(q, [{ id: C }]).continuesCurrent, false);
+  assert.equal(insertManyAfterCurrent(q, [{ id: 'ddddddddddd' }, { id: A }]).continuesCurrent, false);
+  assert.equal(insertManyAfterCurrent(createQueue(), items).continuesCurrent, false);
+  assert.equal(insertManyAfterCurrent(q, []).continuesCurrent, false);
+  assert.equal(insertManyAfterCurrent(markUnplayable(q, A), [{ id: A }]).continuesCurrent, false);
+});
+test('insertManyAfterCurrent: elenco fatto solo del brano corrente non cambia la coda', () => {
+  const q = playNow(items, B);
+  const r = insertManyAfterCurrent(q, [{ id: B }]);
+  assert.deepEqual(idsOf(r.queue), [A, B, C]);
+  assert.equal(r.queue.index, 1);
+  assert.equal(r.continuesCurrent, true);
+});

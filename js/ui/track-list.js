@@ -27,7 +27,7 @@ function cover(item) {
  * handlers: { onPlay(item), onAdd(item), onOpen(item) }.
  */
 export function renderTrackList(items, handlers) {
-  const list = el('ul', { class: 'rows' });
+  const list = el('ul', { class: 'rows card' });
   for (const item of items) {
     const isSeries = item.kind === 'playlist';
     const meta = item.channel === '' ? [] : [el('span', { class: 'row__meta', text: item.channel })];
@@ -50,7 +50,7 @@ export function renderTrackList(items, handlers) {
   return list;
 }
 export function renderSkeleton() {
-  const list = el('ul', { class: 'rows', attrs: { 'aria-busy': 'true' } });
+  const list = el('ul', { class: 'rows card', attrs: { 'aria-busy': 'true' } });
   for (let i = 0; i < SKELETON_ROWS; i += 1) {
     list.append(
       el('li', { class: 'row row--skeleton' }, [
