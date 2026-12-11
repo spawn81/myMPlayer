@@ -101,5 +101,5 @@ export function createMiniPlayer(controls) {
     if (!item) setProgress(0, 0);
   }
 
-  return { render, setProgress };
+  return { render, setProgress, setRate };
 }
