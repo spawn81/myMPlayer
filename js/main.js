@@ -1,5 +1,6 @@
 import { MAX_QUEUE_LENGTH, PLAYER_STATE, PROGRESS_REFRESH_MS, REFERER_ERROR_CODE, STORAGE_KEYS, UNDO_CLEAR_MS, UNPLAYABLE_ERROR_CODES } from './config.js';
 import { setupMediaSession, updateMediaSession } from './media-session.js';
+import { createPlaylistStore } from './playlist-store.js';
 import * as queueOps from './queue.js';
 import * as storage from './storage.js';
 import { createPlayer } from './youtube-player.js';
@@ -15,6 +16,10 @@ const byId = (id) => document.getElementById(id);
 
 const feedback = createFeedback(byId('toast-host'), byId('live'));
 const isObject = (value) => value !== null && typeof value === 'object';
+const playlists = createPlaylistStore({
+  read: () => storage.readJson(STORAGE_KEYS.playlists, isObject, null),
+  write: (data) => storage.writeJson(STORAGE_KEYS.playlists, data),
+});
 let queue = queueOps.restoreQueue(storage.readJson(STORAGE_KEYS.queue, isObject, null));
 let player = null;
 let playing = false;
@@ -200,6 +205,7 @@ const ctx = {
   toast: feedback.toast,
   announce: feedback.announce,
   getQueue: () => queue,
+  playlists,
   subscribe(listener) {
     listeners.add(listener);
     return () => listeners.delete(listener);

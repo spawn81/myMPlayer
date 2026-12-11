@@ -40,3 +40,12 @@ export function formatTime(seconds) {
   const s = String(total % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
+/** Pulsante a icona 48×48. `key` e `action` servono a ritrovarlo dopo un ridisegno (data-focus, data-action). */
+export function iconButton(name, label, key, action, disabled = false) {
+  const button = el('button', {
+    class: 'icon-btn',
+    attrs: { type: 'button', 'aria-label': label, 'aria-disabled': disabled ? 'true' : null, 'data-focus': key, 'data-action': action },
+  });
+  button.append(icon(name));
+  return button;
+}

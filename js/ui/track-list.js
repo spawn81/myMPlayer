@@ -24,10 +24,22 @@ function cover(item) {
  * per tastiera e screen reader ci sono i due pulsanti, quindi quell'area è fuori
  * dall'ordine di tabulazione e nascosta alle tecnologie assistive.
  * Una serie ha un solo pulsante, "Apri".
- * handlers: { onPlay(item), onAdd(item), onOpen(item) }.
+ * Con `createPicker(item, close)` ogni video ha anche "Aggiungi a playlist": il pannello
+ * restituito si apre in linea sotto la riga (uno alla volta) e `close()` lo richiude
+ * riportando il focus sul pulsante.
+ * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close) }.
  */
 export function renderTrackList(items, handlers) {
   const list = el('ul', { class: 'rows card' });
+  let open = null; // { panel, button }
+  function closeOpen(refocus) {
+    if (open === null) return;
+    const { panel, button } = open;
+    open = null;
+    panel.remove();
+    button.setAttribute('aria-expanded', 'false');
+    if (refocus) button.focus();
+  }
   for (const item of items) {
     const isSeries = item.kind === 'playlist';
     const meta = item.channel === '' ? [] : [el('span', { class: 'row__meta', text: item.channel })];
@@ -45,7 +57,27 @@ export function renderTrackList(items, handlers) {
     play.addEventListener('click', () => handlers.onPlay(item));
     const add = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'button', 'aria-label': `Aggiungi in coda ${context}` } });
     add.addEventListener('click', () => handlers.onAdd(item));
-    list.append(el('li', { class: 'row', attrs: { 'data-id': item.id } }, [tap, el('div', { class: 'row__actions' }, [play, add])]));
+    const buttons = [play, add];
+    const li = el('li', { class: 'row', attrs: { 'data-id': item.id } }, [tap]);
+    if (handlers.createPicker) {
+      const toPlaylist = el('button', { class: 'btn', text: 'Aggiungi a playlist', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': `Aggiungi a playlist ${context}` } });
+      toPlaylist.addEventListener('click', () => {
+        const wasOpen = open !== null && open.button === toPlaylist;
+        closeOpen(false);
+        if (wasOpen) {
+          toPlaylist.focus();
+          return;
+        }
+        const panel = handlers.createPicker(item, () => closeOpen(true));
+        li.append(panel);
+        open = { panel, button: toPlaylist };
+        toPlaylist.setAttribute('aria-expanded', 'true');
+        panel.querySelector('[data-focus="picker"]')?.focus();
+      });
+      buttons.push(toPlaylist);
+    }
+    li.append(el('div', { class: 'row__actions' }, buttons));
+    list.append(li);
   }
   return list;
 }

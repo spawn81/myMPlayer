@@ -2,7 +2,7 @@
 
 Player personale di musica e podcast che usa YouTube, pensato per il telefono. È una pagina statica in HTML, CSS e JavaScript puro, senza framework, build o server. La riproduzione usa il player ufficiale incorporato di YouTube.
 
-Stato: fasi 0, 1 e 2 (player, mini-player, ricerca musica e podcast, link incollati, impostazioni, coda). Playlist e podcast con posizione salvata arrivano nelle fasi successive.
+Stato: fasi 0, 1, 2 e 3 (player, mini-player, ricerca musica e podcast, link incollati, impostazioni, coda, playlist con esporta e importa JSON). I podcast con posizione salvata arrivano nella fase successiva.
 
 ## Coda (fase 2)
 - Ogni risultato (musica, episodi, episodi di una serie) e il link incollato hanno **Riproduci** e **Aggiungi in coda**. Il tocco su copertina e titolo equivale a Riproduci.
@@ -15,6 +15,23 @@ Stato: fasi 0, 1 e 2 (player, mini-player, ricerca musica e podcast, link incoll
 - Un video non incorporabile (errori 100, 101, 150) resta in coda con l'etichetta "Non riproducibile" e viene saltato. Dopo l'ultimo compare "Fine della coda".
 - Il cambio brano lo fa sempre il player di YouTube: ogni modifica alla coda ricarica la sua playlist una volta sola, conservando brano, secondo e stato (pausa o riproduzione). Mentre un brano suona, aggiungere, rimuovere o riordinare può causare un breve stacco audio (circa un secondo) perché il brano viene ricaricato.
 
+## Playlist (fase 3)
+Una playlist è solo un elenco di brani salvato in `localStorage` (chiave `myMPlayer.playlists`, dati con versione). Riprodurla significa mettere i suoi brani nella coda del player: il cambio brano resta sempre affidato a YouTube.
+- **Libreria** ha due segmenti, **Coda** e **Playlist**. In Playlist: **Nuova playlist**, elenco con il numero di brani e, per ogni riga, **Azioni** (Rinomina, Elimina). Toccando la riga si apre il dettaglio (`#/libreria/playlist/<id>`).
+- **Nomi:** da 1 a 60 caratteri (spazi in testa, in coda e doppi vengono tolti). Due playlist non possono avere lo stesso nome, senza distinguere maiuscole e minuscole: il modulo mostra l'errore.
+- **Elimina** chiede conferma sulla pagina (il focus parte su Annulla) e poi mostra un avviso con **Annulla** per 8 secondi. L'annullamento vale finché le playlist non cambiano.
+- **Salva coda come playlist:** pulsante in Libreria > Coda.
+- **Aggiungi a playlist:** in Cerca (risultati ed episodi di una serie) e in ogni riga della Coda. La scelta della playlist, o la creazione di una nuova, si apre sotto la riga, mai sopra il video. Un brano già presente non si aggiunge due volte.
+- **Dettaglio playlist:** **Riproduci tutti** (come nei risultati: i brani vanno subito dopo quello corrente e parte il primo; se è già quello in corso non si riavvia), **Aggiungi tutto in coda**, toccando un brano si riproduce da lì in avanti, **Rimuovi**, **Riordina** (Sposta su e giù, senza trascinamento), **Rinomina**, **Esporta (JSON)** ed **Elimina**.
+- **Limiti** (in `js/config.js`): 50 playlist, 200 brani per playlist (come la coda), 60 caratteri per il nome. Se lo spazio del browser si esaurisce la modifica non viene applicata e compare un messaggio.
+### Esporta e importa
+- **Esporta (JSON)** (in fondo a Playlist per tutte, nel dettaglio per una sola) scarica `myMPlayer-playlist-AAAA-MM-GG.json` (con una sola playlist, anche il suo nome nel file). Contiene `{ app, version, exportedAt, playlists: [{ id, name, items: [{ id, title, channel, kind }] }] }` e nient'altro: niente chiave API, cache, quota o impostazioni.
+- **Importa da file** accetta un file `.json` fino a 1 MB. Il file non è fidato: si legge solo ciò che è previsto (id video di 11 caratteri, testi troncati a 200 caratteri, nomi a 60, al massimo 50 playlist e 200 brani per playlist) e il resto si ignora o si scarta. Dopo la scelta compare un riepilogo ("3 playlist, 41 brani") con tre pulsanti:
+  - **Unisci:** aggiunge le playlist del file a quelle esistenti, che non cambiano. Un nome già presente diventa «Nome (2)», «Nome (3)»…;
+  - **Salta i nomi già presenti:** importa solo le playlist con un nome nuovo;
+  - **Annulla.**
+  Alla fine un avviso riassume: "Importate N playlist, M brani; K scartati". Gli id del file non si riusano: ogni playlist importata ne riceve uno nuovo.
+- Errori mostrati sotto il campo: "File non valido: non è un export di myMPlayer.", "Il file supera 1 MB.", file di una versione più recente, file senza playlist valide.
 ## Creare la chiave API di YouTube
 
 La ricerca usa la YouTube Data API v3. Incollare un link e riprodurre funziona anche senza chiave: in Cerca il blocco "Incolla un link YouTube" compare solo quando manca la chiave o la quota di ricerca del giorno è esaurita, altrimenti è nascosto.

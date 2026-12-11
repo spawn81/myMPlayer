@@ -7,6 +7,7 @@ import { parseVideoLink } from '../url.js';
 import { el, icon, uniqueId } from './dom.js';
 import { apiErrorMessage, MESSAGES } from './messages.js';
 import { pageHeading } from './router.js';
+import { createPlaylistPicker } from './playlist-picker.js';
 import { createTabs } from './tabs.js';
 import { renderSkeleton, renderTrackList } from './track-list.js';
 
@@ -176,6 +177,13 @@ function mount(outlet, ctx) {
     return block(message, [retryButton(() => runSearch(kind, state.submitted))], true);
   }
 
+  function trackHandlers() {
+    return {
+      onPlay: (item) => ctx.playNow(toTrack(item)),
+      onAdd: (item) => ctx.addToQueue([toTrack(item)]),
+      createPicker: (item, close) => createPlaylistPicker(ctx, toTrack(item), close),
+    };
+  }
   function seriesView() {
     const s = state.series;
     const back = el('button', { class: 'btn btn--ghost', text: '‹ Serie', attrs: { type: 'button' } });
@@ -190,7 +198,7 @@ function mount(outlet, ctx) {
     const nodes = [back, el('h2', { class: 'section-title', text: s.playlist.title, attrs: { tabindex: '-1' } })];
     if (s.items.length > 0) {
       nodes.push(playAllButton(s.items, s.playlist.title, ctx));
-      nodes.push(renderTrackList(s.items, { onPlay: (item) => ctx.playNow(toTrack(item)), onAdd: (item) => ctx.addToQueue([toTrack(item)]) }));
+      nodes.push(renderTrackList(s.items, { ...trackHandlers(), onOpen: undefined }));
     }
     if (s.status === 'loading') nodes.push(s.items.length === 0 ? renderSkeleton() : el('p', { class: 'hint', text: 'Caricamento…' }));
     else if (s.status === 'error') nodes.push(errorView('series', s.error));
@@ -212,11 +220,7 @@ function mount(outlet, ctx) {
     if (k.items.length === 0) return [block(`Nessun risultato per «${k.query}».`)];
     return [
       playAllButton(k.items, `risultati per ${k.query}`, ctx),
-      renderTrackList(k.items, {
-        onPlay: (item) => ctx.playNow(toTrack(item)),
-        onAdd: (item) => ctx.addToQueue([toTrack(item)]),
-        onOpen: openSeries,
-      }),
+      renderTrackList(k.items, { ...trackHandlers(), onOpen: openSeries }),
     ];
   }
 

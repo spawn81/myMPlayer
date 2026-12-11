@@ -1,4 +1,4 @@
-import { MAX_QUEUE_LENGTH } from '../config.js';
+import { MAX_IMPORT_BYTES, MAX_PLAYLISTS, MAX_PLAYLIST_ITEMS, MAX_PLAYLIST_NAME_LENGTH, MAX_QUEUE_LENGTH } from '../config.js';
 export const MESSAGES = Object.freeze({
   noKey: 'Per cercare serve una chiave API. Puoi comunque incollare un link YouTube.',
   quota: 'Le ricerche di oggi sono esaurite. Tornano disponibili intorno alle 09:00. Coda, playlist e link funzionano ancora.',
@@ -63,4 +63,80 @@ export function apiErrorMessage(error) {
     default:
       return `Qualcosa è andato storto${error?.status ? ` (errore ${error.status})` : ''}. Riprova più tardi.`;
   }
+}
+/* ---------- playlist ---------- */
+const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+export const trackCount = (n) => plural(n, 'brano', 'brani');
+export const playlistCount = (n) => plural(n, 'playlist', 'playlist');
+export const PLAYLIST_MESSAGES = Object.freeze({
+  storageFull: 'Spazio esaurito nel browser: la modifica non è stata salvata. Esporta le playlist ed elimina quelle che non ti servono.',
+  notSaved: 'Il browser non permette di salvare: le playlist resteranno solo finché l’app è aperta.',
+  notFound: 'Questa playlist non esiste più.',
+  playlistFull: `Hai raggiunto il massimo di ${MAX_PLAYLISTS} playlist.`,
+  nothingToExport: 'Non ci sono playlist da esportare.',
+  exportFailed: 'Non sono riuscito a creare il file. Riprova.',
+  importRead: 'Non riesco a leggere il file.',
+  importWorking: 'Lettura del file in corso…',
+  playlistEmpty: 'La playlist è vuota.',
+  restored: 'Playlist ripristinata.',
+});
+export function nameErrorMessage(reason) {
+  switch (reason) {
+    case 'empty':
+      return 'Scrivi un nome.';
+    case 'too-long':
+      return `Il nome può avere al massimo ${MAX_PLAYLIST_NAME_LENGTH} caratteri.`;
+    case 'duplicate':
+      return 'Esiste già una playlist con questo nome.';
+    case 'full':
+      return PLAYLIST_MESSAGES.playlistFull;
+    case 'storage-full':
+      return PLAYLIST_MESSAGES.storageFull;
+    default:
+      return PLAYLIST_MESSAGES.notFound;
+  }
+}
+/** Errore da un esito { ok: false, reason } delle playlist, in italiano. */
+export const playlistErrorMessage = nameErrorMessage;
+export function importErrorMessage(reason) {
+  switch (reason) {
+    case 'too-large':
+      return `Il file supera ${Math.round(MAX_IMPORT_BYTES / (1024 * 1024))} MB.`;
+    case 'newer-version':
+      return 'Il file viene da una versione più recente di myMPlayer: aggiorna l’app per importarlo.';
+    case 'nothing-valid':
+      return 'Il file non contiene playlist valide.';
+    case 'read':
+      return PLAYLIST_MESSAGES.importRead;
+    default:
+      return 'File non valido: non è un export di myMPlayer.';
+  }
+}
+/** Riepilogo mostrato dopo aver scelto il file, prima di importare. */
+export function importPreviewMessage(stats) {
+  const base = `${playlistCount(stats.playlists)}, ${trackCount(stats.items)}.`;
+  const dropped = stats.discardedPlaylists + stats.discardedItems;
+  return dropped > 0 ? `${base} ${plural(dropped, 'elemento non valido verrà scartato', 'elementi non validi verranno scartati')}.` : base;
+}
+/** Esito di planImport + stats di parseImport -> testo ("Importate N playlist, M brani; K scartati"). */
+export function importResultMessage(plan, stats) {
+  const discarded = stats.discardedPlaylists + stats.discardedItems + plan.overflow;
+  const head = `${plan.added === 1 ? 'Importata' : 'Importate'} ${playlistCount(plan.added)}, ${trackCount(plan.items)}`;
+  const parts = [head];
+  if (discarded > 0) parts.push(`${discarded} scartati`);
+  if (plan.skipped > 0) parts.push(`${plural(plan.skipped, 'saltata perché già presente', 'saltate perché già presenti')}`);
+  if (plan.renamed > 0) parts.push(`${plural(plan.renamed, 'rinominata', 'rinominate')}`);
+  return `${parts.join('; ')}.`;
+}
+/** Esito di addTracks -> testo per il toast; `first` è il primo brano che si voleva aggiungere. */
+export function playlistAddMessage(result, playlistName, first) {
+  const { added, duplicates, rejected } = result;
+  const where = quoted(playlistName);
+  if (added.length === 1 && duplicates === 0 && rejected === 0) return `${quoted(first.title || first.id)} aggiunto a ${where}.`;
+  if (added.length === 0 && rejected > 0) return `${where} è piena: massimo ${MAX_PLAYLIST_ITEMS} brani.`;
+  if (added.length === 0) return duplicates === 1 ? `${quoted(first.title || first.id)} è già in ${where}.` : `Questi brani sono già in ${where}.`;
+  const parts = [`${added.length} aggiunti a ${where}`];
+  if (duplicates > 0) parts.push(`${duplicates} già presenti`);
+  if (rejected > 0) parts.push(`${rejected} non aggiunti: playlist piena`);
+  return `${parts.join(', ')}.`;
 }

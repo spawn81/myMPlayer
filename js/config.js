@@ -1,10 +1,11 @@
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
   quota: 'myMPlayer.quota',
   cache: 'myMPlayer.cache',
   queue: 'myMPlayer.queue',
+  playlists: 'myMPlayer.playlists',
 });
 
 export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;
@@ -54,6 +55,18 @@ export const MAX_PAGE_TOKEN_LENGTH = 256;
 // Limite prudente: l'IFrame API non documenta un massimo per loadPlaylist con un array di ID.
 export const MAX_QUEUE_LENGTH = 200;
 export const QUEUE_STORAGE_VERSION = 1;
+export const PLAYLIST_STORAGE_VERSION = 1;
+export const MAX_PLAYLISTS = 50;
+// Un brano di una playlist deve poter entrare in coda: il limite non supera quello della coda.
+export const MAX_PLAYLIST_ITEMS = MAX_QUEUE_LENGTH;
+export const MAX_PLAYLIST_NAME_LENGTH = 60;
+export const PLAYLIST_ID_LOCAL_PATTERN = /^[\w-]{1,40}$/;
+export const EXPORT_APP_NAME = 'myMPlayer';
+export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FILE_PREFIX = 'myMPlayer-playlist';
+export const EXPORT_ITEM_KIND = 'video';
+export const MAX_IMPORT_BYTES = 1024 * 1024;
+export const EXPORT_URL_REVOKE_MS = 30000;
 export const MAX_QUERY_LENGTH = 100;
 
 export const SEARCH_KINDS = Object.freeze({
