@@ -1,8 +1,10 @@
-import { RESTART_THRESHOLD_SECONDS } from './config.js';
+import { MAX_QUEUE_LENGTH, MAX_TITLE_LENGTH, QUEUE_STORAGE_VERSION, RESTART_THRESHOLD_SECONDS } from './config.js';
 import { isValidVideoId } from './url.js';
 
 /**
- * Coda minima, funzioni pure. Un elemento è { id, title, channel }.
+ * Coda, funzioni pure (ogni operazione restituisce una nuova coda).
+ * Un elemento è { id, title, channel, unplayable? }. Gli id sono unici: un
+ * brano già in coda non si aggiunge una seconda volta.
  * Il passaggio al brano successivo lo decide il player di YouTube: qui si
  * tiene solo l'elenco e l'indice del brano corrente.
  */
@@ -10,13 +12,22 @@ export function createQueue() {
   return { items: [], index: -1 };
 }
 
-function uniqueValid(items) {
+function clean(value, fallback) {
+  return typeof value === 'string' && value !== '' ? value.slice(0, MAX_TITLE_LENGTH) : fallback;
+}
+function cleanItem(item) {
+  const result = { id: item.id, title: clean(item.title, item.id), channel: clean(item.channel, '') };
+  if (item.unplayable === true) result.unplayable = true;
+  return result;
+}
+function uniqueValid(items, max = MAX_QUEUE_LENGTH) {
   const seen = new Set();
   const result = [];
   for (const item of items) {
+    if (result.length >= max) break;
     if (!item || !isValidVideoId(item.id) || seen.has(item.id)) continue;
     seen.add(item.id);
-    result.push({ id: item.id, title: item.title || item.id, channel: item.channel || '' });
+    result.push(cleanItem(item));
   }
   return result;
 }
@@ -54,7 +65,7 @@ export function updateItem(queue, id, patch) {
   const channel = typeof patch.channel === 'string' && patch.channel !== '' ? patch.channel : current.channel;
   if (title === current.title && channel === current.channel) return queue;
   const items = queue.items.slice();
-  items[index] = { id: current.id, title, channel };
+  items[index] = { ...current, title: clean(title, current.id), channel: clean(channel, '') };
   return { items, index: queue.index };
 }
 
@@ -69,4 +80,121 @@ export function hasPrevious(queue) {
 /** 'restart' riporta il brano a 0; 'previous' passa al brano precedente. */
 export function previousAction(queue, seconds) {
   return seconds > RESTART_THRESHOLD_SECONDS || !hasPrevious(queue) ? 'restart' : 'previous';
+}
+
+/* ---------- modifiche alla coda ---------- */
+export function isFull(queue, max = MAX_QUEUE_LENGTH) {
+  return queue.items.length >= max;
+}
+/**
+ * Aggiunge in fondo. Salta id non validi e già presenti (`duplicates`) e si
+ * ferma al limite (`rejected`). Se la coda era vuota il primo brano diventa quello corrente.
+ * Risultato: { queue, added: [item], duplicates: n, rejected: n }.
+ */
+export function addItems(queue, items, max = MAX_QUEUE_LENGTH) {
+  const known = new Set(queue.items.map((item) => item.id));
+  const added = [];
+  let duplicates = 0;
+  let rejected = 0;
+  for (const candidate of items) {
+    if (!candidate || !isValidVideoId(candidate.id)) continue;
+    if (known.has(candidate.id)) {
+      duplicates += 1;
+    } else if (queue.items.length + added.length >= max) {
+      rejected += 1;
+    } else {
+      known.add(candidate.id);
+      added.push(cleanItem(candidate));
+    }
+  }
+  if (added.length === 0) return { queue, added, duplicates, rejected };
+  const next = { items: queue.items.concat(added), index: queue.index < 0 ? 0 : queue.index };
+  return { queue: next, added, duplicates, rejected };
+}
+/**
+ * Mette `item` subito dopo il brano corrente e lo rende corrente. Se è già in
+ * coda ci si sposta senza spostarlo. Risultato: { queue, status: 'inserted' | 'existing' | 'full' | 'invalid' }.
+ */
+export function playItem(queue, item, max = MAX_QUEUE_LENGTH) {
+  if (!item || !isValidVideoId(item.id)) return { queue, status: 'invalid' };
+  const existing = queue.items.findIndex((entry) => entry.id === item.id);
+  if (existing >= 0) return { queue: setCurrentIndex(queue, existing), status: 'existing' };
+  if (queue.items.length >= max) return { queue, status: 'full' };
+  const at = queue.index + 1;
+  const items = queue.items.slice();
+  items.splice(at, 0, cleanItem(item));
+  return { queue: { items, index: at }, status: 'inserted' };
+}
+/**
+ * Rimuove la voce in `position`. Se era quella corrente passa al brano che la
+ * segue; se era l'ultima passa al precedente e `ended` è true (il chiamante ferma la riproduzione).
+ * Risultato: { queue, removed, removedCurrent, ended }.
+ */
+export function removeAt(queue, position) {
+  if (!Number.isInteger(position) || position < 0 || position >= queue.items.length) {
+    return { queue, removed: null, removedCurrent: false, ended: false };
+  }
+  const items = queue.items.slice();
+  const [removed] = items.splice(position, 1);
+  const removedCurrent = position === queue.index;
+  let index = queue.index;
+  let ended = false;
+  if (items.length === 0) {
+    index = -1;
+    ended = removedCurrent;
+  } else if (position < queue.index) {
+    index -= 1;
+  } else if (removedCurrent && position >= items.length) {
+    index = items.length - 1;
+    ended = true;
+  }
+  return { queue: { items, index }, removed, removedCurrent, ended };
+}
+/** Sposta una voce da `from` a `to`; l'indice del brano corrente segue il brano, non la posizione. */
+export function moveItem(queue, from, to) {
+  const last = queue.items.length - 1;
+  const valid = (n) => Number.isInteger(n) && n >= 0 && n <= last;
+  if (!valid(from) || !valid(to) || from === to) return queue;
+  const items = queue.items.slice();
+  const [moved] = items.splice(from, 1);
+  items.splice(to, 0, moved);
+  let index = queue.index;
+  if (index === from) index = to;
+  else if (from < index && to >= index) index -= 1;
+  else if (from > index && to <= index) index += 1;
+  return { items, index };
+}
+export const moveUp = (queue, position) => moveItem(queue, position, position - 1);
+export const moveDown = (queue, position) => moveItem(queue, position, position + 1);
+export function clearQueue() {
+  return createQueue();
+}
+/** Segna (o libera) un brano come non riproducibile. Il brano resta in coda. */
+export function markUnplayable(queue, id, value = true) {
+  const index = queue.items.findIndex((item) => item.id === id);
+  if (index < 0 || (queue.items[index].unplayable === true) === value) return queue;
+  const items = queue.items.slice();
+  items[index] = cleanItem({ ...items[index], unplayable: value });
+  return { items, index: queue.index };
+}
+/** Primo brano dopo `from` non segnato come non riproducibile, oppure -1. */
+export function nextPlayableIndex(queue, from) {
+  for (let i = from + 1; i < queue.items.length; i += 1) {
+    if (queue.items[i].unplayable !== true) return i;
+  }
+  return -1;
+}
+/* ---------- salvataggio ---------- */
+export function serializeQueue(queue) {
+  return { v: QUEUE_STORAGE_VERSION, index: queue.index, items: queue.items.map(cleanItem) };
+}
+/** Ricostruisce la coda da dati letti da localStorage; qualsiasi anomalia dà una coda vuota. */
+export function restoreQueue(raw, max = MAX_QUEUE_LENGTH) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return createQueue();
+  if (raw.v !== QUEUE_STORAGE_VERSION || !Array.isArray(raw.items)) return createQueue();
+  const items = uniqueValid(raw.items.filter((item) => item !== null && typeof item === 'object'), max);
+  if (items.length === 0) return createQueue();
+  const savedCurrent = Number.isInteger(raw.index) ? raw.items[raw.index] : null;
+  const found = savedCurrent ? items.findIndex((item) => item.id === savedCurrent.id) : -1;
+  return { items, index: Math.max(found, 0) };
 }

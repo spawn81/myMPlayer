@@ -1,6 +1,7 @@
 import {
   API_BASE,
   API_TIMEOUT_MS,
+  MAX_PAGE_TOKEN_LENGTH,
   MAX_TITLE_LENGTH,
   OEMBED_URL,
   PLAYLIST_ID_PATTERN,
@@ -79,6 +80,7 @@ function cleanText(value) {
 export function isValidItem(item) {
   if (item === null || typeof item !== 'object') return false;
   if (typeof item.title !== 'string' || typeof item.channel !== 'string') return false;
+  if (item.title.length > MAX_TITLE_LENGTH || item.channel.length > MAX_TITLE_LENGTH) return false;
   if (item.kind === 'playlist') {
     return typeof item.id === 'string' && PLAYLIST_ID_PATTERN.test(item.id) && (item.thumb === null || safeThumbnailUrl(item.thumb) !== null);
   }
@@ -91,12 +93,12 @@ export function isValidPage(data) {
     typeof data === 'object' &&
     Array.isArray(data.items) &&
     data.items.every(isValidItem) &&
-    (data.nextPageToken === null || typeof data.nextPageToken === 'string')
+    (data.nextPageToken === null || (typeof data.nextPageToken === 'string' && data.nextPageToken.length <= MAX_PAGE_TOKEN_LENGTH))
   );
 }
 
 function pageOf(json, items) {
-  const token = typeof json?.nextPageToken === 'string' ? json.nextPageToken : null;
+  const token = typeof json?.nextPageToken === 'string' && json.nextPageToken.length <= MAX_PAGE_TOKEN_LENGTH ? json.nextPageToken : null;
   return { items, nextPageToken: token };
 }
 

@@ -1,9 +1,10 @@
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
   quota: 'myMPlayer.quota',
   cache: 'myMPlayer.cache',
+  queue: 'myMPlayer.queue',
 });
 
 export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;
@@ -49,6 +50,10 @@ export const PLAYLIST_ITEMS_PAGE_SIZE = 50;
 export const MUSIC_CATEGORY_ID = '10';
 export const VERIFY_VIDEO_ID = 'aqz-KE-bpKQ';
 export const MAX_TITLE_LENGTH = 200;
+export const MAX_PAGE_TOKEN_LENGTH = 256;
+// Limite prudente: l'IFrame API non documenta un massimo per loadPlaylist con un array di ID.
+export const MAX_QUEUE_LENGTH = 200;
+export const QUEUE_STORAGE_VERSION = 1;
 export const MAX_QUERY_LENGTH = 100;
 
 export const SEARCH_KINDS = Object.freeze({

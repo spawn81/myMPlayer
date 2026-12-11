@@ -1,3 +1,4 @@
+import { MAX_QUEUE_LENGTH } from '../config.js';
 export const MESSAGES = Object.freeze({
   noKey: 'Per cercare serve una chiave API. Puoi comunque incollare un link YouTube.',
   quota: 'Le ricerche di oggi sono esaurite. Tornano disponibili intorno alle 09:00. Coda, playlist e link funzionano ancora.',
@@ -7,11 +8,32 @@ export const MESSAGES = Object.freeze({
   playerFailed: 'Il player di YouTube non si carica. Controlla la connessione.',
   playerLoading: 'Caricamento del player…',
   unplayable: 'Video non incorporabile, salto al successivo',
+  unplayableLast: 'Video non incorporabile. Fine della coda.',
+  endOfQueue: 'Fine della coda',
   noPlayable: 'Nessun brano riproducibile in coda.',
   refererMissing: "Apri l'app dall'indirizzo del sito, non dal file.",
   autoplayBlocked: "Il browser ha bloccato l'avvio automatico. Tocca Play per riprodurre.",
   playerNotReady: 'Il player non è ancora pronto. Riprova tra un istante.',
 });
+
+const SHORT_TITLE_LENGTH = 60;
+export function quoted(title) {
+  const text = title.length > SHORT_TITLE_LENGTH ? `${title.slice(0, SHORT_TITLE_LENGTH)}…` : title;
+  return `«${text}»`;
+}
+export const queueFullMessage = (max) => `La coda è piena: massimo ${max} brani.`;
+/** Esito di addItems -> testo per toast; `first` è il primo elemento che si voleva aggiungere. */
+export function addResultMessage(result, first) {
+  const { added, duplicates, rejected } = result;
+  const title = quoted(first.title || first.id);
+  if (added.length === 1 && rejected === 0 && duplicates === 0) return `${title} aggiunto in coda.`;
+  if (added.length === 0 && rejected > 0) return queueFullMessage(MAX_QUEUE_LENGTH);
+  if (added.length === 0) return duplicates === 1 ? `${title} è già in coda.` : 'Questi brani sono già in coda.';
+  const parts = [`${added.length} aggiunti in coda`];
+  if (duplicates > 0) parts.push(`${duplicates} già presenti`);
+  if (rejected > 0) parts.push(`${rejected} non aggiunti: coda piena`);
+  return `${parts.join(', ')}.`;
+}
 
 /** Testo italiano per un ApiError; non contiene mai la chiave né l'URL della richiesta. */
 export function apiErrorMessage(error) {

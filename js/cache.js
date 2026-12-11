@@ -26,12 +26,16 @@ function isEntry(value) {
   );
 }
 
-/** Scarta ciò che non ha la forma attesa; `isValidData` controlla il contenuto. */
+/**
+ * Scarta ciò che non ha la forma attesa; `isValidData` controlla il contenuto.
+ * Le chiavi arrivano da localStorage: l'oggetto non ha prototipo e le chiavi
+ * senza '|' (come `__proto__`) vengono ignorate.
+ */
 export function sanitizeEntries(raw, isValidData) {
-  const result = {};
+  const result = Object.create(null);
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return result;
   for (const [key, value] of Object.entries(raw)) {
-    if (isEntry(value) && isValidData(value.data)) result[key] = value;
+    if (key.includes('|') && isEntry(value) && isValidData(value.data)) result[key] = value;
   }
   return result;
 }

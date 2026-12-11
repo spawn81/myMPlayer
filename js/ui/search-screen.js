@@ -102,9 +102,12 @@ function mount(outlet, ctx) {
   const linkInput = el('input', { class: 'field', attrs: { id: linkId, type: 'url', inputmode: 'url', autocomplete: 'off', 'aria-describedby': `${linkId}-error` } });
   linkInput.value = state.linkDraft;
   const linkError = el('p', { class: 'field-error', attrs: { id: `${linkId}-error`, role: 'alert' } });
+  const playLink = el('button', { class: 'btn', text: 'Riproduci', attrs: { type: 'submit' } });
+  const addLink = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'submit' } });
   const linkForm = el('form', { class: 'form-row' }, [
     el('label', { class: 'label', text: 'Incolla un link YouTube', attrs: { for: linkId } }),
-    el('div', { class: 'form-row__controls' }, [linkInput, el('button', { class: 'btn', text: 'Riproduci', attrs: { type: 'submit' } })]),
+    el('div', { class: 'form-row__controls' }, [linkInput]),
+    el('div', { class: 'button-row' }, [playLink, addLink]),
     linkError,
   ]);
   const linkSection = el('section', { class: 'link-section', attrs: { 'aria-label': 'Link a un video' } }, [linkForm]);
@@ -167,7 +170,7 @@ function mount(outlet, ctx) {
     });
     const nodes = [back, el('h2', { class: 'section-title', text: s.playlist.title, attrs: { tabindex: '-1' } })];
     if (s.items.length > 0) {
-      nodes.push(renderTrackList(s.items, { onPlay: (item) => ctx.playItems(s.items.map(toTrack), item.id) }));
+      nodes.push(renderTrackList(s.items, { onPlay: (item) => ctx.playNow(toTrack(item)), onAdd: (item) => ctx.addToQueue([toTrack(item)]) }));
     }
     if (s.status === 'loading') nodes.push(s.items.length === 0 ? renderSkeleton() : el('p', { class: 'hint', text: 'Caricamento…' }));
     else if (s.status === 'error') nodes.push(errorView('series', s.error));
@@ -189,7 +192,8 @@ function mount(outlet, ctx) {
     if (k.items.length === 0) return [block(`Nessun risultato per «${k.query}».`)];
     return [
       renderTrackList(k.items, {
-        onPlay: (item) => ctx.playItems(k.items.map(toTrack), item.id),
+        onPlay: (item) => ctx.playNow(toTrack(item)),
+        onAdd: (item) => ctx.addToQueue([toTrack(item)]),
         onOpen: openSeries,
       }),
     ];
@@ -297,9 +301,14 @@ function mount(outlet, ctx) {
     }
     linkError.textContent = '';
     linkInput.removeAttribute('aria-invalid');
+    const track = { id: parsed.id, title: parsed.id, channel: '' };
+    const wantsAdd = event.submitter === addLink;
+    let accepted = false;
+    if (wantsAdd) accepted = ctx.addToQueue([track]).added.length > 0;
+    else accepted = ctx.playNow(track);
+    if (!accepted) return;
     linkInput.value = '';
     state.linkDraft = '';
-    ctx.playItems([{ id: parsed.id, title: parsed.id, channel: '' }], parsed.id);
     fetchOembedTitle(parsed.id).then((title) => {
       if (title !== null) ctx.updateTrack(parsed.id, { title });
     });

@@ -1,10 +1,11 @@
-import { PLAYER_STATE, PROGRESS_REFRESH_MS, UNPLAYABLE_ERROR_CODES, REFERER_ERROR_CODE } from './config.js';
+import { MAX_QUEUE_LENGTH, PLAYER_STATE, PROGRESS_REFRESH_MS, REFERER_ERROR_CODE, STORAGE_KEYS, UNPLAYABLE_ERROR_CODES } from './config.js';
 import { setupMediaSession, updateMediaSession } from './media-session.js';
 import * as queueOps from './queue.js';
+import * as storage from './storage.js';
 import { createPlayer } from './youtube-player.js';
 import { createFeedback } from './ui/toast.js';
 import { libraryRoute } from './ui/library-screen.js';
-import { MESSAGES } from './ui/messages.js';
+import { addResultMessage, MESSAGES, queueFullMessage } from './ui/messages.js';
 import { createMiniPlayer } from './ui/mini-player.js';
 import { createRouter } from './ui/router.js';
 import { searchRoute } from './ui/search-screen.js';
@@ -13,12 +14,22 @@ import { settingsRoute } from './ui/settings-screen.js';
 const byId = (id) => document.getElementById(id);
 
 const feedback = createFeedback(byId('toast-host'), byId('live'));
-let queue = queueOps.createQueue();
+const isObject = (value) => value !== null && typeof value === 'object';
+let queue = queueOps.restoreQueue(storage.readJson(STORAGE_KEYS.queue, isObject, null));
 let player = null;
 let playing = false;
+// true se l'ultimo comando o stato dice che il brano deve suonare (non in pausa, non solo "pronto").
+let intent = false;
+// Id caricati nel player: la sua playlist deve sempre coincidere con la coda.
+let playerIds = [];
+// Id del brano sostituito: gli eventi che lo riguardano ancora per qualche istante vanno ignorati.
+let staleId = null;
+// Indice (nella coda) del brano non riproducibile già saltato: evita di saltarlo due volte.
+let skippedFrom = -1;
+// Secondo con cui è stata caricata l'ultima playlist: serve se il player non ha ancora una posizione propria (stato "pronto").
+let positionHint = 0;
 let ticker = 0;
 const listeners = new Set();
-
 /* ---------- stato e interfaccia ---------- */
 const mini = createMiniPlayer({
   togglePlay: () => {
@@ -32,69 +43,150 @@ const mini = createMiniPlayer({
   previous: () => goPrevious(),
   seek: (seconds) => player?.seek(seconds),
 });
-
 function goPrevious() {
   if (!player) return;
   if (queueOps.previousAction(queue, player.currentTime()) === 'restart') player.seek(0);
   else player.previous();
 }
-
 function refreshProgress() {
   if (player) mini.setProgress(player.currentTime(), player.duration());
 }
-
 function render() {
   const item = queueOps.currentItem(queue);
   mini.render({ item, playing, ready: player !== null, hasNext: queueOps.hasNext(queue) });
   updateMediaSession(item, playing);
   for (const listener of listeners) listener();
 }
-
+function persistQueue() {
+  storage.writeJson(STORAGE_KEYS.queue, queueOps.serializeQueue(queue));
+}
 function setQueue(next) {
   if (next === queue) return;
   queue = next;
+  persistQueue();
   render();
 }
-
 function updateTicker() {
   clearInterval(ticker);
   ticker = 0;
   if (playing && !document.hidden) ticker = setInterval(refreshProgress, PROGRESS_REFRESH_MS);
 }
-
+/* ---------- allineamento della playlist del player ---------- */
+/**
+ * Unico punto in cui la coda arriva al player: loadPlaylist (suona) o
+ * cuePlaylist (pronto, non parte), sempre con la lista completa, l'indice e i secondi.
+ * mode: 'keep' conserva lo stato (suona solo se suonava e riparte dallo stesso
+ * secondo se il brano corrente è lo stesso), 'play' suona dall'inizio, 'cue' prepara senza suonare.
+ */
+function alignPlayer(mode, fromId) {
+  skippedFrom = -1;
+  staleId = null;
+  if (!player) return;
+  const ids = queueOps.idsOf(queue);
+  const item = queueOps.currentItem(queue);
+  playerIds = ids;
+  if (item === null) {
+    staleId = fromId;
+    intent = false;
+    player.stop();
+    return;
+  }
+  const sameVideo = item.id === fromId;
+  const play = mode === 'play' || (mode === 'keep' && player.isActive());
+  const state = player.state();
+  const settled = state === PLAYER_STATE.PLAYING || state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.BUFFERING;
+  const seconds = mode === 'keep' && sameVideo ? Math.floor(settled ? player.currentTime() : positionHint) : 0;
+  positionHint = seconds;
+  staleId = sameVideo ? null : fromId;
+  intent = play;
+  if (play) player.load(ids, queue.index, seconds);
+  else player.cue(ids, queue.index, seconds);
+}
+/** Applica una nuova coda: salva, riallinea il player (una sola volta) e ridisegna. */
+function commit(next, { mode = 'keep', fromId = queueOps.currentItem(queue)?.id ?? null } = {}) {
+  queue = next;
+  persistQueue();
+  alignPlayer(mode, fromId);
+  render();
+}
 /* ---------- eventi del player ---------- */
 function syncCurrentTrack() {
   const data = player.videoData();
-  if (data.id === '') return;
+  if (data.id === '' || data.id === staleId) return;
+  staleId = null;
   const found = queueOps.setCurrentById(queue, data.id);
   setQueue(queueOps.updateItem(found, data.id, { title: data.title, channel: data.author }));
 }
-
 function onStateChange(state) {
   playing = state === PLAYER_STATE.PLAYING;
+  if (playing || state === PLAYER_STATE.BUFFERING) intent = true;
+  else if (state === PLAYER_STATE.PAUSED || state === PLAYER_STATE.CUED) intent = false;
+  if (playing) skippedFrom = -1;
   syncCurrentTrack();
   render();
   updateTicker();
   refreshProgress();
 }
-
+/** Posizione nella coda del video su cui il player è fermo, dall'indice reale della sua playlist. */
+function failingIndex() {
+  const playerIndex = player.playlistIndex();
+  const id = playerIndex >= 0 ? playerIds[playerIndex] : undefined;
+  const position = id === undefined ? -1 : queue.items.findIndex((item) => item.id === id);
+  return position >= 0 ? position : queue.index;
+}
+/**
+ * Salta un video non incorporabile una sola volta. Il salto è assoluto
+ * (loadPlaylist verso l'indice successivo al video fallito, calcolato da
+ * getPlaylistIndex), non un "avanti" relativo: se YouTube è già passato al
+ * brano seguente per conto suo si arriva comunque allo stesso brano.
+ */
+function skipUnplayable() {
+  const failed = failingIndex();
+  if (failed < 0 || failed === skippedFrom) return;
+  const item = queue.items[failed];
+  const already = item.unplayable === true;
+  const marked = queueOps.markUnplayable(queueOps.setCurrentIndex(queue, failed), item.id);
+  const target = queueOps.nextPlayableIndex(marked, failed);
+  if (target < 0) {
+    setQueue(marked);
+    feedback.toast(MESSAGES.unplayableLast, { urgent: true });
+    skippedFrom = failed;
+    return;
+  }
+  if (!already) feedback.toast(MESSAGES.unplayable, { urgent: true });
+  commit(queueOps.setCurrentIndex(marked, target), { mode: intent ? 'play' : 'cue', fromId: item.id });
+  skippedFrom = failed;
+}
 function onError(code) {
-  syncCurrentTrack();
   if (code === REFERER_ERROR_CODE) {
+    syncCurrentTrack();
     feedback.toast(MESSAGES.refererMissing, { urgent: true });
   } else if (UNPLAYABLE_ERROR_CODES.includes(code)) {
-    if (queueOps.hasNext(queue)) {
-      feedback.toast(MESSAGES.unplayable, { urgent: true });
-      player.next();
-    } else {
-      feedback.toast(MESSAGES.noPlayable, { urgent: true });
-    }
+    skipUnplayable();
   } else {
+    syncCurrentTrack();
     feedback.toast(`Errore di riproduzione (codice ${code}).`, { urgent: true });
   }
 }
-
 /* ---------- contesto per le schermate ---------- */
+function requirePlayer() {
+  if (player) return true;
+  feedback.toast(MESSAGES.playerNotReady);
+  return false;
+}
+function playQueueAt(index) {
+  if (!requirePlayer()) return;
+  if (!Number.isInteger(index) || index < 0 || index >= queue.items.length) return;
+  if (index === queue.index && queue.items[index].unplayable !== true) {
+    if (!player.isActive()) {
+      intent = true;
+      player.play();
+    }
+    return;
+  }
+  const target = queueOps.setCurrentIndex(queue, index);
+  commit(queueOps.markUnplayable(target, queue.items[index].id, false), { mode: 'play' });
+}
 const ctx = {
   toast: feedback.toast,
   announce: feedback.announce,
@@ -103,34 +195,64 @@ const ctx = {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
-  /** Riproduce ora `items` (come nel prototipo) partendo da `startId`. */
-  playItems(items, startId) {
-    const next = queueOps.playNow(items, startId);
-    if (next.index < 0) return;
-    if (!player) {
-      feedback.toast(MESSAGES.playerNotReady);
-      return;
-    }
-    queue = next;
-    player.load(queueOps.idsOf(queue), queue.index, 0);
-    render();
+  /** Aggiunge in fondo alla coda (senza duplicati, con limite). Restituisce l'esito di addItems. */
+  addToQueue(items) {
+    const result = queueOps.addItems(queue, items);
+    if (result.added.length > 0) commit(result.queue);
+    if (items.length > 0) feedback.toast(addResultMessage(result, items[0]));
+    return result;
   },
-  playQueueAt(index) {
-    if (!player) return;
-    setQueue(queueOps.setCurrentIndex(queue, index));
-    player.load(queueOps.idsOf(queue), queue.index, 0);
+  /** Riproduce ora: mette il brano subito dopo quello corrente (o ci passa, se già in coda). */
+  playNow(item) {
+    if (!requirePlayer()) return false;
+    const result = queueOps.playItem(queue, item);
+    if (result.status === 'invalid') return false;
+    if (result.status === 'full') {
+      feedback.toast(queueFullMessage(MAX_QUEUE_LENGTH));
+      return false;
+    }
+    if (result.status === 'existing') {
+      playQueueAt(result.queue.index);
+      return true;
+    }
+    commit(result.queue, { mode: 'play' });
+    return true;
+  },
+  playQueueAt,
+  /** Rimuove la voce in `index`. Restituisce { removed, ended } oppure null. */
+  removeAt(index) {
+    const result = queueOps.removeAt(queue, index);
+    if (result.removed === null) return null;
+    commit(result.queue, { mode: result.ended ? 'cue' : 'keep' });
+    return { removed: result.removed, ended: result.ended };
+  },
+  moveItem(from, to) {
+    const next = queueOps.moveItem(queue, from, to);
+    if (next === queue) return false;
+    commit(next);
+    return true;
+  },
+  clearQueue() {
+    if (queue.items.length === 0) return;
+    commit(queueOps.clearQueue());
   },
   updateTrack(id, patch) {
     setQueue(queueOps.updateItem(queue, id, patch));
   },
 };
-
 /* ---------- avvio del player ---------- */
 const slot = byId('player-slot');
 const status = byId('player-status');
 const statusText = byId('player-status-text');
 const retry = byId('player-retry');
 
+/** All'avvio la coda salvata va al player in stato "pronto": nessuna riproduzione parte da sola. */
+function restorePlayerQueue() {
+  if (queue.items.length === 0) return;
+  playerIds = queueOps.idsOf(queue);
+  intent = false;
+  player.cue(playerIds, queue.index, 0);
+}
 async function startPlayer() {
   status.hidden = false;
   retry.hidden = true;
@@ -142,6 +264,7 @@ async function startPlayer() {
       onAutoplayBlocked: () => feedback.toast(MESSAGES.autoplayBlocked, { urgent: true }),
     });
     status.hidden = true;
+    restorePlayerQueue();
     render();
   } catch {
     statusText.textContent = MESSAGES.playerFailed;

@@ -40,13 +40,27 @@ test('cache: scadenza, limite di voci e LRU', () => {
 
 test('cache: sanitizeEntries scarta voci corrotte', () => {
   const good = { savedAt: 1, lastUsed: 1, data: { items: [], nextPageToken: null } };
-  const raw = { ok: good, a: null, b: 5, c: { savedAt: 'x', lastUsed: 1, data: { items: [] } }, d: { savedAt: 1, lastUsed: 1, data: { items: 'no' } } };
-  assert.deepEqual(Object.keys(sanitizeEntries(raw, isValidPage)), ['ok']);
-  assert.deepEqual(sanitizeEntries(null, isValidPage), {});
-  assert.deepEqual(sanitizeEntries([good], isValidPage), {});
-  assert.deepEqual(sanitizeEntries('x', isValidPage), {});
+  const raw = { 'ok|x': good, a: null, b: 5, c: { savedAt: 'x', lastUsed: 1, data: { items: [] } }, d: { savedAt: 1, lastUsed: 1, data: { items: 'no' } } };
+  assert.deepEqual(Object.keys(sanitizeEntries(raw, isValidPage)), ['ok|x']);
+  for (const bad of [null, [good], 'x']) assert.deepEqual(Object.keys(sanitizeEntries(bad, isValidPage)), []);
 });
 
+test('cache: __proto__ e chiavi senza "|" vengono ignorate, oggetto senza prototipo', () => {
+  const good = { savedAt: 1, lastUsed: 1, data: { items: [], nextPageToken: null } };
+  const raw = JSON.parse(JSON.stringify({ 'music|jazz': good }).replace('{', `{"__proto__":${JSON.stringify(good)},"constructor":${JSON.stringify(good)},`));
+  const result = sanitizeEntries(raw, isValidPage);
+  assert.equal(Object.getPrototypeOf(result), null);
+  assert.deepEqual(Object.keys(result), ['music|jazz']);
+});
+test('isValidPage: titoli, canali e token troppo lunghi non sono validi', () => {
+  const item = { kind: 'video', id: 'aaaaaaaaaaa', title: 't', channel: 'c' };
+  const page = (patch, pageToken = null) => ({ items: [{ ...item, ...patch }], nextPageToken: pageToken });
+  assert.equal(isValidPage(page({})), true);
+  assert.equal(isValidPage(page({ title: 'x'.repeat(201) })), false);
+  assert.equal(isValidPage(page({ channel: 'x'.repeat(201) })), false);
+  assert.equal(isValidPage(page({}, 'x'.repeat(256))), true);
+  assert.equal(isValidPage(page({}, 'x'.repeat(257))), false);
+});
 test('quota: giorno del Pacifico, reset e validazione', () => {
   assert.equal(quotaDay(new Date('2025-03-10T06:00:00Z')), '2025-03-09');
   assert.equal(quotaDay(new Date('2025-03-10T09:00:00Z')), '2025-03-10');

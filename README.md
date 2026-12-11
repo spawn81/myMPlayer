@@ -2,7 +2,16 @@
 
 Player personale di musica e podcast che usa YouTube, pensato per il telefono. È una pagina statica in HTML, CSS e JavaScript puro, senza framework, build o server. La riproduzione usa il player ufficiale incorporato di YouTube.
 
-Stato: fasi 0 e 1 (player, mini-player, ricerca musica e podcast, link incollati, impostazioni). Coda completa, playlist e podcast con posizione salvata arrivano nelle fasi successive.
+Stato: fasi 0, 1 e 2 (player, mini-player, ricerca musica e podcast, link incollati, impostazioni, coda). Playlist e podcast con posizione salvata arrivano nelle fasi successive.
+
+## Coda (fase 2)
+- Ogni risultato (musica, episodi, episodi di una serie) e il link incollato hanno **Riproduci** e **Aggiungi in coda**. Il tocco su copertina e titolo equivale a Riproduci.
+- **Riproduci** mette il brano subito dopo quello corrente e lo avvia (se è già in coda ci passa). La coda esistente non viene sostituita.
+- **Aggiungi in coda** accoda in fondo. Un brano già presente non si aggiunge due volte; la coda contiene al massimo 200 brani (`MAX_QUEUE_LENGTH` in `js/config.js`). Se la coda era vuota, il brano aggiunto resta pronto e parte con Play.
+- La schermata **Libreria > Coda** mostra l'elenco con il brano corrente evidenziato. Toccando una riga si riproduce da lì. **Rimuovi** toglie un brano (se è quello corrente passa al successivo; se era l'ultimo la riproduzione si ferma). **Riordina** mostra "Sposta su" e "Sposta giù" per ogni riga. **Svuota** chiede conferma sulla pagina.
+- La coda e il brano corrente si salvano in `localStorage` e si ritrovano all'avvio in stato "pronto": non parte nulla da solo.
+- Un video non incorporabile (errori 100, 101, 150) resta in coda con l'etichetta "Non riproducibile" e viene saltato. Dopo l'ultimo compare "Fine della coda".
+- Il cambio brano lo fa sempre il player di YouTube: ogni modifica alla coda ricarica la sua playlist una volta sola, conservando brano, secondo e stato (pausa o riproduzione). Mentre un brano suona, aggiungere, rimuovere o riordinare può causare un breve stacco audio (circa un secondo) perché il brano viene ricaricato.
 
 ## Creare la chiave API di YouTube
 
