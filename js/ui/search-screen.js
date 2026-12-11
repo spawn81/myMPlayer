@@ -390,12 +390,18 @@ function mount(outlet, ctx) {
     linkInput.removeAttribute('aria-invalid');
     const track = { id: parsed.id, title: parsed.id, channel: '' };
     const wantsAdd = event.submitter === addLink;
-    if (!wantsAdd && !ctx.playNow(track)) return;
-    if (wantsAdd) ctx.addToQueue([track]);
-    // Il campo si svuota appena si sceglie cosa fare, anche se il brano era già in coda.
+    const pasted = linkInput.value;
+    // Il campo si svuota appena si sceglie cosa fare (anche se il brano era già in coda), prima di toccare la coda:
+    // così nessun problema successivo può lasciarlo pieno. Il testo torna solo se "Riproduci" non è partito.
     clearLink();
     logEvent('link', 'campo svuotato');
     event.submitter?.focus();
+    const started = wantsAdd ? (ctx.addToQueue([track]), true) : ctx.playNow(track);
+    if (!started) {
+      linkInput.value = pasted;
+      state.linkDraft = pasted;
+      return;
+    }
     fetchOembedTitle(parsed.id).then((title) => {
       if (title !== null) ctx.updateTrack(parsed.id, { title });
     });

@@ -15,3 +15,12 @@ export const eventLog = createEventLog({
 export function logEvent(event, detail = '') {
   eventLog.record(event, detail);
 }
+/** Errori JavaScript non gestiti: finiscono nel registro (solo messaggio, file e riga) per capire cosa si è interrotto. */
+window.addEventListener('error', (event) => {
+  const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : '';
+  logEvent('errore', `${event.message} ${file}:${event.lineno}:${event.colno}`);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason instanceof Error ? `${event.reason.name}: ${event.reason.message}` : String(event.reason);
+  logEvent('errore promessa', reason);
+});
