@@ -226,7 +226,14 @@ function render() {
     rateKey = key;
     if (player) wantRate();
   }
-  for (const listener of listeners) listener();
+  // Una schermata che va in errore non deve fermare timer, velocità, barra e Media Session del player.
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch (error) {
+      logEvent('errore', `schermata: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+    }
+  }
 }
 function persistQueue() {
   storage.writeJson(STORAGE_KEYS.queue, queueOps.serializeQueue(queue));
@@ -563,14 +570,17 @@ async function startPlayer() {
       },
       onPlaybackRateChange,
     });
-    status.hidden = true;
-    restorePlayerQueue();
-    render();
-    wantRate();
-  } catch {
+  } catch (error) {
+    logEvent('errore', `player non caricato: ${error instanceof Error ? error.message : String(error)}`);
     statusText.textContent = MESSAGES.playerFailed;
     retry.hidden = false;
+    return;
   }
+  // Fuori dal try: un errore qui è un bug dell'app, non un player che non si carica, e finisce nel registro (window 'error').
+  status.hidden = true;
+  restorePlayerQueue();
+  render();
+  wantRate();
 }
 
 retry.addEventListener('click', startPlayer);
