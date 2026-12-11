@@ -105,6 +105,29 @@ function mount(outlet, ctx) {
     attrs: { id: searchId, type: 'search', enterkeyhint: 'search', autocomplete: 'off', maxlength: MAX_QUERY_LENGTH, 'aria-describedby': `${searchId}-hint` },
   });
   input.value = state.draft;
+  // Dopo un'aggiunta dai risultati (coda o playlist) il campo di ricerca si svuota; i risultati restano visibili.
+  function clearSearchField() {
+    state.draft = '';
+    input.value = '';
+  }
+  const thenClear = (action, succeeded = () => true) => (...args) => {
+    const result = action(...args);
+    if (succeeded(result)) clearSearchField();
+    return result;
+  };
+  const playlistSaved = (result) => result?.ok === true;
+  const resultsCtx = {
+    ...ctx,
+    playNow: thenClear(ctx.playNow, (started) => started !== false),
+    addToQueue: thenClear(ctx.addToQueue),
+    playAll: thenClear(ctx.playAll),
+    playlists: {
+      ...ctx.playlists,
+      addTracks: thenClear(ctx.playlists.addTracks, playlistSaved),
+      addItems: thenClear(ctx.playlists.addItems, playlistSaved),
+      create: thenClear(ctx.playlists.create, playlistSaved),
+    },
+  };
   const searchForm = el('form', { class: 'form-row panel panel--raised', attrs: { role: 'search' } }, [
     el('label', { class: 'label', text: 'Cerca su YouTube', attrs: { for: searchId } }),
     el('div', { class: 'form-row__controls' }, [input, el('button', { class: 'btn btn--primary', text: 'Cerca', attrs: { type: 'submit' } })]),
@@ -227,9 +250,9 @@ function mount(outlet, ctx) {
   }
   function trackHandlers() {
     const handlers = {
-      onPlay: (item) => ctx.playNow(toTrack(item)),
-      onAdd: (item) => ctx.addToQueue([toTrack(item)]),
-      createPicker: (item, close) => createPlaylistPicker(ctx, toTrack(item), close),
+      onPlay: (item) => resultsCtx.playNow(toTrack(item)),
+      onAdd: (item) => resultsCtx.addToQueue([toTrack(item)]),
+      createPicker: (item, close) => createPlaylistPicker(resultsCtx, toTrack(item), close),
     };
     if (state.tab === 'podcast') {
       handlers.isListened = (item) => ctx.progress.isListened(item.id);
@@ -250,7 +273,7 @@ function mount(outlet, ctx) {
     });
     const nodes = [back, el('h2', { class: 'section-title', text: s.playlist.title, attrs: { tabindex: '-1' } })];
     if (s.items.length > 0) {
-      nodes.push(playAllButton(s.items, s.playlist.title, ctx));
+      nodes.push(playAllButton(s.items, s.playlist.title, resultsCtx));
       nodes.push(renderTrackList(s.items, { ...trackHandlers(), onOpen: undefined }));
     }
     if (s.status === 'loading') nodes.push(s.items.length === 0 ? renderSkeleton() : el('p', { class: 'hint', text: 'Caricamento…' }));
@@ -272,7 +295,7 @@ function mount(outlet, ctx) {
     if (k.status === 'error') return [errorView(kind, k.error)];
     if (k.items.length === 0) return [block(`Nessun risultato per «${k.query}».`)];
     return [
-      playAllButton(k.items, `risultati per ${k.query}`, ctx),
+      playAllButton(k.items, `risultati per ${k.query}`, resultsCtx),
       renderTrackList(k.items, { ...trackHandlers(), onOpen: openSeries }),
     ];
   }
