@@ -4,8 +4,9 @@ import { el, uniqueId } from './dom.js';
  * Schede (APG tabs). manual=true: le frecce spostano solo il focus e si
  * attiva con Invio/Spazio; manual=false: la scheda si attiva col focus.
  * Il pannello controllato va creato dal chiamante con `panelId`.
+ * `onReselect(id)`, facoltativo: tocco (o Invio/Spazio) sulla scheda già attiva, es. per tornare all'elenco da un dettaglio.
  */
-export function createTabs({ label, tabs, selected, manual, panelId, onSelect }) {
+export function createTabs({ label, tabs, selected, manual, panelId, onSelect, onReselect }) {
   const prefix = uniqueId('tab');
   const list = el('div', { class: 'tabs', attrs: { role: 'tablist', 'aria-label': label } });
   const buttons = new Map();
@@ -40,7 +41,10 @@ export function createTabs({ label, tabs, selected, manual, panelId, onSelect })
       text: tab.label,
       attrs: { type: 'button', role: 'tab', id: `${prefix}-${tab.id}`, 'aria-controls': panelId },
     });
-    button.addEventListener('click', () => choose(tab.id));
+    button.addEventListener('click', () => {
+      if (tab.id === current) onReselect?.(tab.id);
+      else choose(tab.id);
+    });
     button.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowRight') move(tab.id, 1);
       else if (event.key === 'ArrowLeft') move(tab.id, -1);

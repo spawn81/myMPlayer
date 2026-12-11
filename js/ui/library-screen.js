@@ -47,6 +47,12 @@ function mount(outlet, ctx) {
       keepTabFocus = true;
       location.hash = SECTIONS[id];
     },
+    // Dal dettaglio di un podcast o di una playlist, ritoccare la scheda attiva riporta al suo elenco.
+    onReselect(id) {
+      if (playlistId === null && seriesId === null) return;
+      keepTabFocus = true;
+      location.hash = SECTIONS[id];
+    },
   });
   const panel = el('div', { class: 'results', attrs: { id: panelId, role: 'tabpanel', 'aria-labelledby': tabs.tabButtonId(section) } });
   outlet.replaceChildren(pageHeading('Libreria'), tabs.element, panel);
