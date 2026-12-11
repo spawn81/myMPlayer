@@ -3,6 +3,7 @@ import { APP_VERSION, KEY_HELP_URL } from '../config.js';
 import * as service from '../service.js';
 import * as storage from '../storage.js';
 import { el, uniqueId } from './dom.js';
+import { eventLogPanel } from './event-log-view.js';
 import { apiErrorMessage } from './messages.js';
 import { pageHeading } from './router.js';
 
@@ -63,6 +64,7 @@ function mount(outlet, ctx) {
       el('p', { class: 'hint', text: 'La cache contiene solo risultati di ricerca: non coda, playlist o chiave.' }),
       el('div', { class: 'button-row' }, [cacheButton]),
     ]),
+    group('l', 'Registro eventi', eventLogPanel()),
     group('i', 'Informazioni', [
       el('p', { text: `myMPlayer, versione ${APP_VERSION}.` }),
       el('p', { class: 'hint', text: 'Per ascoltare a schermo spento tieni il player in riproduzione prima di bloccare il telefono.' }),

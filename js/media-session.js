@@ -3,7 +3,7 @@ import { mediaPositionState } from './progress.js';
 import { thumbnailUrl } from './url.js';
 const ARTWORK_SIZE = '320x180';
 const ARTWORK_TYPE = 'image/jpeg';
-const ACTION_NAMES = Object.freeze({ play: 'play', pause: 'pause', next: 'nexttrack', previous: 'previoustrack' });
+const ACTION_NAMES = Object.freeze({ next: 'nexttrack', previous: 'previoustrack' });
 let shown = null;
 let episodeHandlers = null;
 let episodeActive = false;
@@ -18,9 +18,10 @@ function setHandler(media, name, handler) {
   }
 }
 /**
- * handlers: { play, pause, next, previous, seekBy(secondi), seekTo(secondi) }.
- * Play, pausa, brano precedente e successivo valgono sempre; i salti (seekbackward, seekforward, seekto)
- * si attivano solo per gli episodi, con `setEpisodeActions(true)`. Le azioni non supportate vengono ignorate.
+ * handlers: { next, previous, seekBy(secondi), seekTo(secondi) }.
+ * Brano precedente e successivo valgono sempre (come nel prototipo che funziona a schermo spento); i salti
+ * (seekbackward, seekforward, seekto) si attivano solo per gli episodi. Play e pausa restano quelli di default del
+ * browser e `playbackState` non si scrive mai: lo deriva il browser dal media element.
  */
 export function setupMediaSession(handlers) {
   const media = session();
@@ -65,13 +66,13 @@ export function updatePositionState(position, duration, rate) {
     // Valori rifiutati dal browser: nessun effetto sulla riproduzione.
   }
 }
+/** Aggiorna i metadata solo quando cambiano. Non scrive `playbackState` e non azzera i metadata mentre si suona. */
 export function updateMediaSession(item, playing) {
   const media = session();
   if (!media) return;
   if (item === null) {
     shown = null;
-    media.metadata = null;
-    media.playbackState = 'none';
+    if (!playing) media.metadata = null;
     syncEpisodeActions(false);
     return;
   }
@@ -85,6 +86,5 @@ export function updateMediaSession(item, playing) {
       artwork: cover ? [{ src: cover, sizes: ARTWORK_SIZE, type: ARTWORK_TYPE }] : [],
     });
   }
-  media.playbackState = playing ? 'playing' : 'paused';
   syncEpisodeActions(item.kind === 'episode');
 }

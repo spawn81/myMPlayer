@@ -1,0 +1,32 @@
+/* ---------- Impostazioni: registro eventi (diagnostica, rimovibile) ---------- */
+.event-log {
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+.event-log__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-log__item,
+.event-log__empty {
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.event-log__empty {
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+}
+.event-log:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

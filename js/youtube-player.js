@@ -1,10 +1,12 @@
+import { logEvent } from './diagnostics.js';
 import { PLAYER_LOAD_TIMEOUT_MS, PLAYER_STATE, YOUTUBE_API_SCRIPT } from './config.js';
 
 const IFRAME_TITLE = 'Video: player YouTube';
 const EMBED_URL = 'https://www.youtube.com/embed/';
-// autoplay: la riproduzione parte da un tocco nella pagina, ma l'iframe è di un'altra origine.
-// encrypted-media: alcuni video musicali usano contenuti protetti. Nient'altro serve (fs=0, nessun PiP).
-const IFRAME_ALLOW = 'autoplay; encrypted-media';
+// Stessi permessi che YT.Player assegna agli iframe che crea da solo (il prototipo che funziona a schermo spento li usava).
+// Servono davvero autoplay (la riproduzione parte da un tocco, ma l'iframe è di un'altra origine) ed encrypted-media;
+// gli altri sono quelli di default della libreria e sono stati riallineati per eliminare ogni differenza dal prototipo.
+const IFRAME_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
 const IFRAME_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 let apiPromise = null;
 
@@ -48,10 +50,19 @@ export function loadYouTubeApi() {
 function controllerFor(yt) {
   return {
     /** La coda la gestisce il player di YouTube: il cambio brano non dipende dalla pagina. */
-    load: (ids, index, seconds = 0) => yt.loadPlaylist(ids, index, seconds),
+    load: (ids, index, seconds = 0) => {
+      logEvent('cmd loadPlaylist', `n=${ids.length} idx=${index} s=${seconds}`);
+      return yt.loadPlaylist(ids, index, seconds);
+    },
     /** Come load, ma senza avviare la riproduzione (evento CUED). Argument syntax: loadPlaylist/cuePlaylist(Array, index, startSeconds). */
-    cue: (ids, index, seconds = 0) => yt.cuePlaylist(ids, index, seconds),
-    stop: () => yt.stopVideo(),
+    cue: (ids, index, seconds = 0) => {
+      logEvent('cmd cuePlaylist', `n=${ids.length} idx=${index} s=${seconds}`);
+      return yt.cuePlaylist(ids, index, seconds);
+    },
+    stop: () => {
+      logEvent('cmd stopVideo');
+      return yt.stopVideo();
+    },
     playlistIndex: () => {
       const index = yt.getPlaylistIndex();
       return Number.isInteger(index) ? index : -1;
@@ -61,11 +72,26 @@ function controllerFor(yt) {
       const state = yt.getPlayerState();
       return state === PLAYER_STATE.PLAYING || state === PLAYER_STATE.BUFFERING;
     },
-    play: () => yt.playVideo(),
-    pause: () => yt.pauseVideo(),
-    next: () => yt.nextVideo(),
-    previous: () => yt.previousVideo(),
-    seek: (seconds) => yt.seekTo(seconds, true),
+    play: () => {
+      logEvent('cmd playVideo');
+      return yt.playVideo();
+    },
+    pause: () => {
+      logEvent('cmd pauseVideo');
+      return yt.pauseVideo();
+    },
+    next: () => {
+      logEvent('cmd nextVideo');
+      return yt.nextVideo();
+    },
+    previous: () => {
+      logEvent('cmd previousVideo');
+      return yt.previousVideo();
+    },
+    seek: (seconds) => {
+      logEvent('cmd seekTo', `s=${Math.floor(seconds)}`);
+      return yt.seekTo(seconds, true);
+    },
     state: () => yt.getPlayerState(),
     isPlaying: () => yt.getPlayerState() === PLAYER_STATE.PLAYING,
     currentTime: () => yt.getCurrentTime() || 0,
@@ -83,7 +109,10 @@ function controllerFor(yt) {
       const value = yt.getPlaybackRate?.();
       return typeof value === 'number' && Number.isFinite(value) ? value : 1;
     },
-    setRate: (rate) => yt.setPlaybackRate?.(rate),
+    setRate: (rate) => {
+      logEvent('cmd setPlaybackRate', `r=${rate}`);
+      return yt.setPlaybackRate?.(rate);
+    },
     videoData: () => {
       const data = yt.getVideoData() || {};
       return { id: data.video_id || '', title: data.title || '', author: data.author || '' };

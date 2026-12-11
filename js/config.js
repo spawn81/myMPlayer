@@ -8,6 +8,7 @@ export const STORAGE_KEYS = Object.freeze({
   playlists: 'myMPlayer.playlists',
   progress: 'myMPlayer.progress',
   rate: 'myMPlayer.rate',
+  eventLog: 'myMPlayer.eventLog',
 });
 
 export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;

@@ -10,6 +10,7 @@ import {
   UNPLAYABLE_ERROR_CODES,
 } from './config.js';
 import { autoResumeOffer } from './auto-resume.js';
+import { logEvent } from './diagnostics.js';
 import { isEpisode } from './kind.js';
 import { setupMediaSession, updateMediaSession, updatePositionState } from './media-session.js';
 import { createPlaylistStore } from './playlist-store.js';
@@ -27,6 +28,7 @@ import { createRouter } from './ui/router.js';
 import { searchRoute } from './ui/search-screen.js';
 import { settingsRoute } from './ui/settings-screen.js';
 
+const STATE_NAMES = Object.freeze({ [-1]: 'UNSTARTED', 0: 'ENDED', 1: 'PLAYING', 2: 'PAUSED', 3: 'BUFFERING', 5: 'CUED' });
 const byId = (id) => document.getElementById(id);
 
 const feedback = createFeedback(byId('toast-host'), byId('live'));
@@ -60,6 +62,8 @@ let preferredRate = storage.readJson(STORAGE_KEYS.rate, (value) => typeof value 
 let rateWanted = false;
 let rateAttempts = 0;
 let rateKey = '';
+// Ultimo brano visto dal player: serve solo al registro eventi.
+let loggedTrackId = null;
 // Annulla dello svuotamento: { toast, queue } finché la coda non cambia.
 let undoClear = null;
 // Toast "Riprendi da" del passaggio automatico: { id, toast } finché l'episodio non cambia.
@@ -181,7 +185,8 @@ function ensureRate() {
   if (!player) return;
   const actual = player.rate();
   mini.setRate(actual);
-  if (!rateWanted) return;
+  // In background nessun comando parte da solo verso il player: la velocità si riapplica al ritorno in primo piano.
+  if (!rateWanted || document.hidden) return;
   const wanted = desiredRate();
   if (actual === wanted) {
     rateWanted = false;
@@ -334,6 +339,10 @@ function syncCurrentTrack() {
   const data = player.videoData();
   if (data.id === '' || data.id === staleId) return;
   staleId = null;
+  if (loggedTrackId !== data.id) {
+    loggedTrackId = data.id;
+    logEvent('track', `id=${data.id} idx=${player.playlistIndex()}`);
+  }
   const previousId = queueOps.currentItem(queue)?.id ?? null;
   const found = queueOps.setCurrentById(queue, data.id);
   if (previousId !== data.id) {
@@ -344,6 +353,7 @@ function syncCurrentTrack() {
   setQueue(queueOps.updateItem(found, data.id, { title: data.title, channel: data.author }));
 }
 function onStateChange(state) {
+  logEvent('onStateChange', STATE_NAMES[state] ?? String(state));
   if (state === PLAYER_STATE.PAUSED) saveProgress();
   else if (state === PLAYER_STATE.ENDED) finishEpisode();
   playing = state === PLAYER_STATE.PLAYING;
@@ -389,6 +399,7 @@ function skipUnplayable() {
   skippedFrom = failed;
 }
 function onError(code) {
+  logEvent('onError', String(code));
   if (code === REFERER_ERROR_CODE) {
     syncCurrentTrack();
     feedback.toast(MESSAGES.refererMissing, { urgent: true });
@@ -546,7 +557,10 @@ async function startPlayer() {
     player = await createPlayer(slot, {
       onStateChange,
       onError,
-      onAutoplayBlocked: () => feedback.toast(MESSAGES.autoplayBlocked, { urgent: true }),
+      onAutoplayBlocked: () => {
+        logEvent('onAutoplayBlocked');
+        feedback.toast(MESSAGES.autoplayBlocked, { urgent: true });
+      },
       onPlaybackRateChange,
     });
     status.hidden = true;
@@ -561,26 +575,45 @@ async function startPlayer() {
 
 retry.addEventListener('click', startPlayer);
 document.addEventListener('visibilitychange', () => {
+  logEvent('visibilitychange', document.hidden ? 'hidden' : 'visible');
   if (document.hidden) saveProgress();
   updateTicker();
   if (!document.hidden) {
+    // Velocità rimandata mentre la pagina era in background.
+    if (rateWanted) rateAttempts = 0;
+    ensureRate();
     refreshProgress();
     publishPosition();
   }
 });
-window.addEventListener('pagehide', saveProgress);
+window.addEventListener('pagehide', () => {
+  logEvent('pagehide');
+  saveProgress();
+});
+document.addEventListener('freeze', () => logEvent('freeze'));
+document.addEventListener('resume', () => logEvent('resume'));
 byId('skip-link').addEventListener('click', (event) => {
   event.preventDefault();
   byId('main').focus();
 });
 
 setupMediaSession({
-  play: () => player?.play(),
-  pause: () => player?.pause(),
-  next: () => goNext(),
-  previous: () => goPrevious(),
-  seekBy: (delta) => skip(delta),
-  seekTo: (seconds) => seekTo(seconds),
+  next: () => {
+    logEvent('mediasession', 'nexttrack');
+    goNext();
+  },
+  previous: () => {
+    logEvent('mediasession', 'previoustrack');
+    goPrevious();
+  },
+  seekBy: (delta) => {
+    logEvent('mediasession', `seek ${delta}`);
+    skip(delta);
+  },
+  seekTo: (seconds) => {
+    logEvent('mediasession', `seekto ${Math.floor(seconds)}`);
+    seekTo(seconds);
+  },
 });
 
 createRouter({
