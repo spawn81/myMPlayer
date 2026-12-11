@@ -246,7 +246,7 @@ function mount(outlet, ctx) {
     }
     paint();
     for (const row of panel.querySelectorAll('.row')) {
-      if (row.dataset.id === item.id) row.querySelector('[data-action="listened"]')?.focus();
+      if (row.dataset.id === item.id) row.querySelector('[data-action="more"]')?.focus();
     }
   }
   function trackHandlers() {

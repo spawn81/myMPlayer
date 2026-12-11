@@ -817,11 +817,31 @@
   flex-wrap: wrap;
   align-items: center;
 }
+.row--result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.row--result .row__main {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.row__menu {
+  background: var(--color-surface-2);
+}
+.row__menu > .row__actions {
+  padding-bottom: var(--space-3);
+}
+.row__menu > div:empty {
+  display: none;
+}
 .row--playlist .row__main {
   flex: 1;
   width: auto;
   min-width: 0;
 }
+.row--result > .row__menu,
 .row--playlist > .panel,
 .row--playlist > .row__confirm,
 .row--playlist > .row__actions,

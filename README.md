@@ -4,7 +4,7 @@ Player personale di musica e podcast che usa YouTube, pensato per il telefono (t
 
 ## Funzioni
 
-- **Cerca**, con due schede: **Musica** e **Podcast** (Episodi e Serie). Ogni risultato ha **Riproduci** (subito dopo il brano corrente) e **Aggiungi in coda**. **Riproduci tutti** e **Aggiungi tutti a playlist** compaiono sopra gli elenchi con almeno due brani.
+- **Cerca**, con due schede: **Musica** e **Podcast** (Episodi e Serie). Il tocco su un risultato lo riproduce subito; il pulsante **Azioni** (⋯) apre in linea sotto la riga **Aggiungi in coda**, **Aggiungi a playlist…** e, per i podcast, **Segna come ascoltato**. **Riproduci tutti** e **Aggiungi tutti a playlist** compaiono sopra gli elenchi con almeno due brani.
 - **Quota e cache.** In Impostazioni una stima locale della quota giornaliera di YouTube (100 ricerche, 10.000 altre unità; si azzera a mezzanotte del Pacifico, circa le 09:00 in Italia). I risultati si tengono in cache per 24 ore (al massimo 40 ricerche): la cache contiene solo risultati di ricerca e si svuota dal pulsante in Impostazioni.
 - **Link incollato.** Il blocco "Incolla un link YouTube" compare in Cerca quando manca la chiave o la quota di ricerca è esaurita. Link, coda, playlist e riproduzione funzionano anche senza chiave; solo ricerca e titoli arricchiti la richiedono.
 - **Coda** (Libreria > Coda): fino a 200 brani, brano corrente evidenziato, **Rimuovi**, **Riordina** (Sposta su/giù), **Svuota** con conferma e **Annulla** per 8 secondi, **Salva coda come playlist**. Un video non incorporabile viene saltato. Alla fine dell'ultimo brano compare "Fine della coda". Coda e brano corrente si salvano e tornano all'avvio in stato "pronto": non parte nulla da solo.

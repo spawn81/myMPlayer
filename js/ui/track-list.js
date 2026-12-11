@@ -1,5 +1,5 @@
 import { safeThumbnailUrl, thumbnailUrl } from '../url.js';
-import { el, icon } from './dom.js';
+import { el, icon, iconButton } from './dom.js';
 
 const SKELETON_ROWS = 5;
 const COVER_WIDTH = 80;
@@ -19,28 +19,65 @@ function cover(item) {
 }
 
 /**
- * Elenco di risultati. Un video ha due pulsanti, "Riproduci" e "Aggiungi in
- * coda". Anche il tocco su copertina e titolo riproduce, ma solo per chi tocca:
- * per tastiera e screen reader ci sono i due pulsanti, quindi quell'area è fuori
- * dall'ordine di tabulazione e nascosta alle tecnologie assistive.
- * Una serie ha un solo pulsante, "Apri".
- * Con `createPicker(item, close)` ogni video ha anche "Aggiungi a playlist": il pannello
- * restituito si apre in linea sotto la riga (uno alla volta) e `close()` lo richiude
- * riportando il focus sul pulsante.
+ * Elenco di risultati. Un video è una riga: il tocco sulla riga (un vero pulsante, con etichetta
+ * "Riproduci «titolo», canale") è "Riproduci ora". A destra il pulsante "Azioni" (⋯, aria-expanded)
+ * apre in linea sotto la riga, mai sopra il video, un pannello con "Aggiungi in coda", "Aggiungi a playlist…"
+ * (il selettore si apre dentro lo stesso pannello) e, per gli episodi, "Segna come ascoltato" / "Segna come da ascoltare".
+ * Un solo pannello aperto per elenco; Escape o un secondo tocco su "Azioni" lo chiudono, e dopo un'azione
+ * il pannello si chiude e il focus torna su "Azioni". "Riproduci dopo" non esiste come funzione e non è offerto.
+ * Una serie è una riga con il solo pulsante "Apri".
  * Per gli episodi, `isListened(item)` mostra il segno "Ascoltato" (icona e testo) e `onToggleListened(item)` aggiunge
- * il pulsante "Segna come ascoltato" / "Segna come da ascoltare" (data-action="listened", per ritrovare il focus dopo il ridisegno).
+ * la voce di segno; "Azioni" ha data-action="more" per ritrovare il focus dopo il ridisegno.
  * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close), isListened?(item), onToggleListened?(item) }.
  */
 export function renderTrackList(items, handlers) {
   const list = el('ul', { class: 'rows card' });
-  let open = null; // { panel, button }
+  let open = null; // { menu, button }
   function closeOpen(refocus) {
     if (open === null) return;
-    const { panel, button } = open;
+    const { menu, button } = open;
     open = null;
-    panel.remove();
+    menu.remove();
     button.setAttribute('aria-expanded', 'false');
     if (refocus) button.focus();
+  }
+  function buildMenu(item, context, button) {
+    const actions = [];
+    const add = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'button', 'aria-label': `Aggiungi in coda ${context}` } });
+    add.addEventListener('click', () => {
+      handlers.onAdd(item);
+      closeOpen(true);
+    });
+    actions.push(add);
+    const slot = el('div');
+    if (handlers.createPicker) {
+      const toPlaylist = el('button', { class: 'btn', text: 'Aggiungi a playlist…', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': `Aggiungi a playlist ${context}` } });
+      toPlaylist.addEventListener('click', () => {
+        if (toPlaylist.getAttribute('aria-expanded') === 'true') {
+          slot.replaceChildren();
+          toPlaylist.setAttribute('aria-expanded', 'false');
+          toPlaylist.focus();
+          return;
+        }
+        const picker = handlers.createPicker(item, () => closeOpen(true));
+        slot.replaceChildren(picker);
+        toPlaylist.setAttribute('aria-expanded', 'true');
+        picker.querySelector('[data-focus="picker"]')?.focus();
+      });
+      actions.push(toPlaylist);
+    }
+    if (handlers.onToggleListened) {
+      const label = handlers.isListened?.(item) === true ? 'Segna come da ascoltare' : 'Segna come ascoltato';
+      const toggle = el('button', { class: 'btn', text: label, attrs: { type: 'button', 'aria-label': `${label}: «${item.title}»` } });
+      toggle.addEventListener('click', () => {
+        closeOpen(false);
+        handlers.onToggleListened(item);
+      });
+      actions.push(toggle);
+    }
+    const menu = el('div', { class: 'row__menu' }, [el('div', { class: 'row__actions' }, actions), slot]);
+    open = { menu, button };
+    return menu;
   }
   for (const item of items) {
     const isSeries = item.kind === 'playlist';
@@ -51,47 +88,33 @@ export function renderTrackList(items, handlers) {
     const details = [cover(item), el('span', { class: 'row__text' }, [el('span', { class: 'row__title', text: item.title }), ...meta])];
     const context = `«${item.title}»${item.channel ? `, ${item.channel}` : ''}${listened ? '. Ascoltato' : ''}`;
     if (isSeries) {
-      const open = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Apri la serie ${context}` } }, details);
-      open.addEventListener('click', () => handlers.onOpen(item));
-      list.append(el('li', { class: 'row', attrs: { 'data-id': item.id } }, [open]));
+      const openSeries = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Apri la serie ${context}` } }, details);
+      openSeries.addEventListener('click', () => handlers.onOpen(item));
+      list.append(el('li', { class: 'row', attrs: { 'data-id': item.id } }, [openSeries]));
       continue;
     }
-    const tap = el('button', { class: 'row__main', attrs: { type: 'button', tabindex: '-1', 'aria-hidden': 'true' } }, details);
-    tap.addEventListener('click', () => handlers.onPlay(item));
-    const play = el('button', { class: 'btn', text: 'Riproduci', attrs: { type: 'button', 'aria-label': `Riproduci ${context}` } });
+    const play = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Riproduci ${context}` } }, details);
     play.addEventListener('click', () => handlers.onPlay(item));
-    const add = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'button', 'aria-label': `Aggiungi in coda ${context}` } });
-    add.addEventListener('click', () => handlers.onAdd(item));
-    const buttons = [play, add];
-    if (handlers.onToggleListened) {
-      const label = listened ? 'Segna come da ascoltare' : 'Segna come ascoltato';
-      const toggle = el('button', { class: 'btn', text: label, attrs: { type: 'button', 'aria-label': `${label}: «${item.title}»`, 'data-action': 'listened' } });
-      toggle.addEventListener('click', () => handlers.onToggleListened(item));
-      buttons.push(toggle);
-    }
-    const li = el('li', { class: 'row', attrs: { 'data-id': item.id } }, [tap]);
-    if (handlers.createPicker) {
-      const toPlaylist = el('button', { class: 'btn', text: 'Aggiungi a playlist', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': `Aggiungi a playlist ${context}` } });
-      toPlaylist.addEventListener('click', () => {
-        const wasOpen = open !== null && open.button === toPlaylist;
-        closeOpen(false);
-        if (wasOpen) {
-          toPlaylist.focus();
-          return;
-        }
-        const panel = handlers.createPicker(item, () => closeOpen(true));
-        li.append(panel);
-        open = { panel, button: toPlaylist };
-        toPlaylist.setAttribute('aria-expanded', 'true');
-        panel.querySelector('[data-focus="picker"]')?.focus();
-      });
-      buttons.push(toPlaylist);
-    }
-    li.append(el('div', { class: 'row__actions' }, buttons));
+    const more = iconButton('more', `Azioni per «${item.title}»`, `${item.id}:more`, 'more');
+    more.setAttribute('aria-expanded', 'false');
+    const li = el('li', { class: 'row row--result', attrs: { 'data-id': item.id } }, [play, more]);
+    more.addEventListener('click', () => {
+      const wasOpen = open !== null && open.button === more;
+      closeOpen(false);
+      if (wasOpen) return;
+      li.append(buildMenu(item, context, more));
+      more.setAttribute('aria-expanded', 'true');
+    });
+    li.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || open === null || open.button !== more) return;
+      event.preventDefault();
+      closeOpen(true);
+    });
     list.append(li);
   }
   return list;
 }
+
 export function renderSkeleton() {
   const list = el('ul', { class: 'rows card', attrs: { 'aria-busy': 'true' } });
   for (let i = 0; i < SKELETON_ROWS; i += 1) {
