@@ -17,7 +17,7 @@ Stato: fasi 0, 1 e 2 (player, mini-player, ricerca musica e podcast, link incoll
 
 ## Creare la chiave API di YouTube
 
-La ricerca usa la YouTube Data API v3. Incollare un link e riprodurre funziona anche senza chiave.
+La ricerca usa la YouTube Data API v3. Incollare un link e riprodurre funziona anche senza chiave: in Cerca il blocco "Incolla un link YouTube" compare solo quando manca la chiave o la quota di ricerca del giorno è esaurita, altrimenti è nascosto.
 
 1. Apri la [Google Cloud Console](https://console.cloud.google.com/) e crea un progetto.
 2. In "API e servizi > Libreria" cerca **YouTube Data API v3** e abilitala.

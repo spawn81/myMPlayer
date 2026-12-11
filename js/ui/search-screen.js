@@ -1,4 +1,5 @@
 import { ApiError, fetchOembedTitle } from '../api.js';
+import { linkFallbackReason } from '../link-fallback.js';
 import { MAX_QUERY_LENGTH, PODCAST_LABEL, SEARCH_KINDS } from '../config.js';
 import * as service from '../service.js';
 import { getApiKey } from '../storage.js';
@@ -13,6 +14,10 @@ const KIND_LABELS = Object.freeze({
   music: SEARCH_KINDS.music.label,
   episodes: `${PODCAST_LABEL}, episodi`,
   series: `${PODCAST_LABEL}, serie`,
+});
+const LINK_INTRO = Object.freeze({
+  'no-key': 'Senza chiave API puoi comunque aggiungere un video incollando il link.',
+  quota: 'Ricerca esaurita per oggi: puoi comunque aggiungere un video incollando il link.',
 });
 const LINK_ERRORS = Object.freeze({
   empty: 'Incolla un link YouTube.',
@@ -117,24 +122,25 @@ function mount(outlet, ctx) {
   const linkError = el('p', { class: 'field-error', attrs: { id: `${linkId}-error`, role: 'alert' } });
   const playLink = el('button', { class: 'btn', text: 'Riproduci', attrs: { type: 'submit' } });
   const addLink = el('button', { class: 'btn', text: 'Aggiungi in coda', attrs: { type: 'submit' } });
-  const linkForm = el('form', { class: 'form-row' }, [
-    el('label', { class: 'label', text: 'Incolla un link YouTube', attrs: { for: linkId } }),
-    el('div', { class: 'form-row__controls' }, [linkInput]),
+  const linkIntro = el('p', { class: 'hint' });
+  const linkForm = el('form', { class: 'link-form' }, [
+    linkIntro,
+    el('label', { class: 'label link-form__label', text: 'Incolla un link YouTube', attrs: { for: linkId } }),
+    linkInput,
     el('div', { class: 'button-row' }, [playLink, addLink]),
     linkError,
   ]);
   const linkSection = el('section', { class: 'link-section panel', attrs: { 'aria-label': 'Link a un video' } }, [linkForm]);
-  const linkTop = el('div');
-  const linkBottom = el('div');
+  const linkTop = el('div', { class: 'slot' });
+  const linkBottom = el('div', { class: 'slot' });
+  const searchGroup = el('div', { class: 'group' }, [searchForm, hint, banner]);
+  const tabsGroup = el('div', { class: 'group' }, [mainTabs.element, subSlot]);
 
   outlet.replaceChildren(
     pageHeading('Cerca'),
-    searchForm,
-    hint,
-    banner,
+    searchGroup,
     linkTop,
-    mainTabs.element,
-    subSlot,
+    tabsGroup,
     panel,
     linkBottom,
   );
@@ -221,7 +227,13 @@ function mount(outlet, ctx) {
     const hasResults = shown.length > 0;
     panel.replaceChildren(...resultsView(kind).filter((node) => node !== null));
     panel.setAttribute('aria-busy', String(k.status === 'loading'));
-    (hasResults ? linkBottom : linkTop).append(linkSection);
+    const reason = linkFallbackReason({ hasKey: getApiKey() !== null, quotaExceeded: service.isQuotaExceeded() });
+    if (reason === null) {
+      linkSection.remove();
+    } else {
+      linkIntro.textContent = LINK_INTRO[reason];
+      (hasResults ? linkBottom : linkTop).append(linkSection);
+    }
     updateHint();
   }
 
