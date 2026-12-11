@@ -1,0 +1,72 @@
+export const APP_VERSION = '0.2.0';
+
+export const STORAGE_KEYS = Object.freeze({
+  apiKey: 'myMPlayer.apiKey',
+  quota: 'myMPlayer.quota',
+  cache: 'myMPlayer.cache',
+});
+
+export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;
+export const PLAYLIST_ID_PATTERN = /^[\w-]{10,64}$/;
+export const API_KEY_PATTERN = /^[\w-]{20,80}$/;
+
+export const ALLOWED_HOSTS = Object.freeze([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+]);
+export const SHORT_HOST = 'youtu.be';
+export const PATH_PREFIXES_WITH_ID = Object.freeze(['shorts', 'embed', 'live']);
+export const MAX_LINK_LENGTH = 2048;
+
+export const YOUTUBE_API_SCRIPT = 'https://www.youtube.com/iframe_api';
+export const PLAYER_LOAD_TIMEOUT_MS = 15000;
+export const THUMBNAIL_BASE = 'https://i.ytimg.com/vi/';
+export const THUMBNAIL_FILE = 'mqdefault.jpg';
+export const THUMBNAIL_HOST = 'i.ytimg.com';
+
+export const PLAYER_STATE = Object.freeze({
+  UNSTARTED: -1,
+  ENDED: 0,
+  PLAYING: 1,
+  PAUSED: 2,
+  BUFFERING: 3,
+  CUED: 5,
+});
+export const UNPLAYABLE_ERROR_CODES = Object.freeze([100, 101, 150]);
+export const REFERER_ERROR_CODE = 153;
+export const RESTART_THRESHOLD_SECONDS = 3;
+export const PROGRESS_REFRESH_MS = 1000;
+
+export const API_BASE = 'https://www.googleapis.com/youtube/v3/';
+export const OEMBED_URL = 'https://www.youtube.com/oembed';
+export const WATCH_URL = 'https://www.youtube.com/watch';
+export const API_TIMEOUT_MS = 12000;
+export const SEARCH_MAX_RESULTS = 20;
+export const PLAYLIST_ITEMS_PAGE_SIZE = 50;
+export const MUSIC_CATEGORY_ID = '10';
+export const VERIFY_VIDEO_ID = 'aqz-KE-bpKQ';
+export const MAX_TITLE_LENGTH = 200;
+export const MAX_QUERY_LENGTH = 100;
+
+export const SEARCH_KINDS = Object.freeze({
+  music: Object.freeze({ label: 'Musica', params: { type: 'video', videoCategoryId: MUSIC_CATEGORY_ID, videoEmbeddable: 'true' } }),
+  episodes: Object.freeze({ label: 'Episodi', params: { type: 'video', videoDuration: 'long', videoEmbeddable: 'true' } }),
+  series: Object.freeze({ label: 'Serie', params: { type: 'playlist' } }),
+});
+export const PODCAST_LABEL = 'Podcast';
+
+export const QUOTA_LIMITS = Object.freeze({ searches: 100, other: 10000 });
+export const QUOTA_NEAR_RATIO = 0.9;
+export const QUOTA_TIME_ZONE = 'America/Los_Angeles';
+
+export const CACHE_LIMITS = Object.freeze({
+  ttlMs: 24 * 60 * 60 * 1000,
+  maxEntries: 40,
+  maxBytes: 400 * 1024,
+});
+
+export const TOAST_MS = 6000;
+export const KEY_HELP_URL = 'https://developers.google.com/youtube/registering_an_application';

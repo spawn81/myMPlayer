@@ -1,0 +1,92 @@
+:root {
+  color-scheme: dark;
+
+  /* Superfici (grafite caldo, a gradini; nessuna ombra per l'elevazione) */
+  --color-bg: #0e0f11;
+  --color-surface-1: #17191c;
+  --color-surface-2: #1f2226;
+  --color-surface-3: #2a2e33;
+  --color-video-bg: #000000;
+
+  /* Testo */
+  --color-text: #f2efea;
+  --color-text-secondary: #a9aeb5;
+  --color-text-disabled: #7a8088;
+
+  /* Accento (ambra) */
+  --color-accent: #f5a524;
+  --color-accent-hi: #ffb84d;
+  --color-on-accent: #14110b;
+
+  /* Stato */
+  --color-danger: #ff8a80;
+  --color-success: #6fd8a0;
+  --color-warning: #f2d064;
+
+  /* Contorni e focus */
+  --color-border: #3a3f45;
+  --color-border-ui: #6c737b;
+  --color-focus: #a9d4ff;
+  --color-toast-bg: #2f343a;
+
+  /* Tipografia (font di sistema) */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.25;
+  --leading-body: 1.5;
+
+  /* Spaziature (scala 4) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Raggi */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --video-min-h: 200px;
+  --video-h: max(56.25vw, var(--video-min-h));
+  --mini-h-music: 100px;
+  --mini-h-land: 120px;
+  --nav-h: 56px;
+  --target: 48px;
+  --land-video-w: max(356px, min(46vw, calc((100dvh - var(--mini-h-land) - var(--safe-top) - var(--safe-bottom)) * 16 / 9)));
+
+  /* Movimento */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-text-secondary: #d0d4d9;
+    --color-border: #6c737b;
+    --color-border-ui: #9aa1a9;
+  }
+}
