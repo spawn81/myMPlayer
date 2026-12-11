@@ -32,3 +32,9 @@ Data: dicembre 2026. Versione 1.0.0.
 - Serve alla diagnosi sul telefono: ha trovato il blocco in background e il bug di `mini.setRate`.
 - Salva in `localStorage` al massimo 200 voci, con chiavi API oscurate.
 - Va rimosso dopo le ultime prove: i file sono elencati in testa a `js/event-log.js`.
+
+## Colore del focus
+- Su richiesta dell'utente l'anello di focus passa dal giallo `#FFD978` del brief al viola dell'accento (`--color-focus: var(--color-accent)`).
+- Contrasto minimo 5,19:1 (sul toast), sopra il 3:1 richiesto.
+- Dentro le card l'anello è interno: sui pulsanti pieni di viola diventa scuro (`--color-on-accent`, 8,33:1).
+- Il brief (§8) indica ancora il giallo: questa nota lo sostituisce.

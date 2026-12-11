@@ -265,6 +265,10 @@
 .card :focus-visible {
   outline-offset: -3px;
 }
+/* Dentro una card l'anello è interno: su un pulsante pieno di viola sarebbe invisibile, quindi diventa scuro (8,33:1 sul viola). */
+.card .btn--primary:focus-visible {
+  outline-color: var(--color-on-accent);
+}
 
 .rows {
   display: flex;
