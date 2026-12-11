@@ -9,6 +9,7 @@ import {
   UNDO_CLEAR_MS,
   UNPLAYABLE_ERROR_CODES,
 } from './config.js';
+import { autoResumeOffer } from './auto-resume.js';
 import { isEpisode } from './kind.js';
 import { setupMediaSession, updateMediaSession, updatePositionState } from './media-session.js';
 import { createPlaylistStore } from './playlist-store.js';
@@ -61,6 +62,8 @@ let rateAttempts = 0;
 let rateKey = '';
 // Annulla dello svuotamento: { toast, queue } finché la coda non cambia.
 let undoClear = null;
+// Toast "Riprendi da" del passaggio automatico: { id, toast } finché l'episodio non cambia.
+let resumeOffer = null;
 const listeners = new Set();
 /* ---------- stato e interfaccia ---------- */
 const mini = createMiniPlayer({
@@ -297,17 +300,47 @@ function announceResume(item, seconds) {
 function commit(next, { mode = 'keep', fromId = queueOps.currentItem(queue)?.id ?? null } = {}) {
   saveProgress();
   invalidateUndo();
+  dismissResumeOffer();
   queue = next;
   persistQueue();
   alignPlayer(mode, fromId);
   render();
 }
 /* ---------- eventi del player ---------- */
+function dismissResumeOffer() {
+  if (resumeOffer === null) return;
+  resumeOffer.toast.dismiss();
+  resumeOffer = null;
+}
+/** Passaggio automatico del player a un episodio con posizione salvata, partito da 0: offre "Riprendi da" (solo seekTo, il cambio brano resta al player). */
+function offerAutoResume(previousId, item) {
+  if (resumeOffer !== null && resumeOffer.id === item.id) return;
+  dismissResumeOffer();
+  const seconds = autoResumeOffer({ previousId, item, entry: progress.entry(item.id), currentTime: player.currentTime() });
+  if (seconds <= 0) return;
+  const toast = feedback.toast(`Riprendi da ${formatTime(seconds)}`, {
+    action: {
+      label: 'Vai',
+      onAction: () => {
+        resumeOffer = null;
+        if (!player || activeItem()?.id !== item.id) return;
+        moveTo(item, seconds, player.duration() || progress.entry(item.id)?.duration || 0);
+      },
+    },
+  });
+  resumeOffer = { id: item.id, toast };
+}
 function syncCurrentTrack() {
   const data = player.videoData();
   if (data.id === '' || data.id === staleId) return;
   staleId = null;
+  const previousId = queueOps.currentItem(queue)?.id ?? null;
   const found = queueOps.setCurrentById(queue, data.id);
+  if (previousId !== data.id) {
+    dismissResumeOffer();
+    const arrived = found.items[found.index];
+    if (arrived !== undefined && arrived.id === data.id) offerAutoResume(previousId, arrived);
+  }
   setQueue(queueOps.updateItem(found, data.id, { title: data.title, channel: data.author }));
 }
 function onStateChange(state) {
