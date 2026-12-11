@@ -98,6 +98,11 @@ export function createMiniPlayer(controls) {
     play.setAttribute('aria-busy', String(!ready));
     play.setAttribute('aria-label', playing ? 'Pausa' : 'Riproduci');
     playIcon.setAttribute('href', playing ? PAUSE_ICON : PLAY_ICON);
+    // Riga podcast (-15 s, +30 s, velocità): solo per un episodio, attiva quando il player è pronto.
+    const podcast = Boolean(item) && episode;
+    root.classList.toggle('mini--podcast', podcast);
+    extra.hidden = !podcast;
+    for (const button of [back, forward, rateButton]) button.disabled = !podcast || !ready;
     if (!item) setProgress(0, 0);
   }
 
