@@ -1,4 +1,5 @@
 import { ApiError, fetchOembedTitle } from '../api.js';
+import { logEvent } from '../diagnostics.js';
 import { linkFallbackReason } from '../link-fallback.js';
 import { MAX_QUERY_LENGTH, PODCAST_LABEL, SEARCH_KINDS } from '../config.js';
 import * as service from '../service.js';
@@ -143,7 +144,15 @@ function mount(outlet, ctx) {
   });
   const subSlot = el('div', { attrs: { hidden: state.tab !== 'podcast' } }, [subTabs.element]);
 
-  const linkInput = el('input', { class: 'field', attrs: { id: linkId, type: 'url', inputmode: 'url', autocomplete: 'off', 'aria-describedby': `${linkId}-error` } });
+  // Il campo si ricrea dopo ogni azione: un campo nuovo non ha testo "in composizione" che la tastiera di Android possa reinserire.
+  const newLinkInput = () => {
+    const field = el('input', { class: 'field', attrs: { id: linkId, type: 'url', inputmode: 'url', autocomplete: 'off', 'aria-describedby': `${linkId}-error` } });
+    field.addEventListener('input', () => {
+      state.linkDraft = field.value;
+    });
+    return field;
+  };
+  let linkInput = newLinkInput();
   linkInput.value = state.linkDraft;
   const linkError = el('p', { class: 'field-error', attrs: { id: `${linkId}-error`, role: 'alert' } });
   const playLink = el('button', { class: 'btn', text: 'Riproduci', attrs: { type: 'submit' } });
@@ -363,13 +372,11 @@ function mount(outlet, ctx) {
   });
 
   function clearLink() {
-    linkForm.reset();
-    linkInput.value = '';
     state.linkDraft = '';
+    const fresh = newLinkInput();
+    linkInput.replaceWith(fresh);
+    linkInput = fresh;
   }
-  linkInput.addEventListener('input', () => {
-    state.linkDraft = linkInput.value;
-  });
   linkForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const parsed = parseVideoLink(linkInput.value);
@@ -383,17 +390,12 @@ function mount(outlet, ctx) {
     linkInput.removeAttribute('aria-invalid');
     const track = { id: parsed.id, title: parsed.id, channel: '' };
     const wantsAdd = event.submitter === addLink;
-    const pasted = linkInput.value;
     if (!wantsAdd && !ctx.playNow(track)) return;
     if (wantsAdd) ctx.addToQueue([track]);
     // Il campo si svuota appena si sceglie cosa fare, anche se il brano era già in coda.
-    // Prima si toglie il focus: su Android la tastiera può ancora avere il testo "in composizione"
-    // e, chiudendosi, lo reinserisce nel campo; per questo si svuota anche dopo, se il testo è tornato.
-    linkInput.blur();
     clearLink();
-    setTimeout(() => {
-      if (linkInput.value === pasted) clearLink();
-    }, 0);
+    logEvent('link', 'campo svuotato');
+    event.submitter?.focus();
     fetchOembedTitle(parsed.id).then((title) => {
       if (title !== null) ctx.updateTrack(parsed.id, { title });
     });
