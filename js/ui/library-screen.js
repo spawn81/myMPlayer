@@ -1,35 +1,44 @@
 import { PLAYLIST_ID_LOCAL_PATTERN } from '../config.js';
+import { isValidPlaylistId } from '../followed.js';
 import { el, uniqueId } from './dom.js';
 import { mountListened } from './listened-view.js';
 import { mountPlaylistDetail } from './playlist-detail.js';
+import { mountPodcastDetail } from './podcast-detail.js';
+import { LIST_HASH, setListFocus } from './podcast-nav.js';
 import { mountPlaylists } from './playlists-view.js';
 import { mountQueue } from './queue-view.js';
 import { pageHeading } from './router.js';
 import { createTabs } from './tabs.js';
-const SECTIONS = Object.freeze({ queue: '#/libreria/coda', playlists: '#/libreria/playlist', listened: '#/libreria/ascoltati' });
+const SECTIONS = Object.freeze({ queue: '#/libreria/coda', playlists: '#/libreria/playlist', podcast: LIST_HASH });
 // true quando il cambio di segmento lo ha chiesto l'utente dalle schede: il focus resta sulla scheda.
 let keepTabFocus = false;
 // Impostato da mount e letto una sola volta dal router, che altrimenti sposterebbe il focus sul titolo.
 let focusHandled = false;
-/** Segmento e playlist indicati dall'indirizzo: #/libreria/coda, #/libreria/playlist, #/libreria/playlist/<id>, #/libreria/ascoltati. */
+/**
+ * Segmento, playlist e podcast indicati dall'indirizzo: #/libreria/coda, #/libreria/playlist, #/libreria/playlist/<id>,
+ * #/libreria/podcast, #/libreria/podcast/<id playlist YouTube>; #/libreria/ascoltati è un alias di #/libreria/podcast.
+ */
 export function parseLibraryPath(hash) {
   const parts = hash.replace(/^#\/?/, '').split('/');
   if (parts[1] === 'playlist') {
     const id = parts[2];
-    return { section: 'playlists', playlistId: id !== undefined && PLAYLIST_ID_LOCAL_PATTERN.test(id) ? id : null };
+    return { section: 'playlists', playlistId: id !== undefined && PLAYLIST_ID_LOCAL_PATTERN.test(id) ? id : null, seriesId: null };
   }
-  if (parts[1] === 'ascoltati') return { section: 'listened', playlistId: null };
-  return { section: 'queue', playlistId: null };
+  if (parts[1] === 'podcast' || parts[1] === 'ascoltati') {
+    const id = parts[1] === 'podcast' ? parts[2] : undefined;
+    return { section: 'podcast', playlistId: null, seriesId: isValidPlaylistId(id) ? id : null };
+  }
+  return { section: 'queue', playlistId: null, seriesId: null };
 }
 function mount(outlet, ctx) {
-  const { section, playlistId } = parseLibraryPath(location.hash);
+  const { section, playlistId, seriesId } = parseLibraryPath(location.hash);
   const panelId = uniqueId('library');
   const tabs = createTabs({
     label: 'Libreria',
     tabs: [
       { id: 'queue', label: 'Coda' },
       { id: 'playlists', label: 'Playlist' },
-      { id: 'listened', label: 'Ascoltati' },
+      { id: 'podcast', label: 'Podcast' },
     ],
     selected: section,
     manual: false,
@@ -42,10 +51,19 @@ function mount(outlet, ctx) {
   const panel = el('div', { class: 'results', attrs: { id: panelId, role: 'tabpanel', 'aria-labelledby': tabs.tabButtonId(section) } });
   outlet.replaceChildren(pageHeading('Libreria'), tabs.element, panel);
   focusHandled = keepTabFocus;
+  // Il focus da restituire all'elenco dei podcast vale solo tornando dal dettaglio, non cambiando segmento o schermata.
+  if (keepTabFocus || section !== 'podcast') setListFocus(null);
   if (keepTabFocus) document.getElementById(tabs.tabButtonId(section))?.focus();
   keepTabFocus = false;
   if (section === 'queue') return mountQueue(panel, ctx);
-  if (section === 'listened') return mountListened(panel, ctx);
+  const claimFocus = () => {
+    focusHandled = true;
+  };
+  if (section === 'podcast') {
+    // Un podcast non seguito (o un id sconosciuto) mostra l'elenco dei seguiti.
+    if (seriesId !== null && ctx.followed.find(seriesId) !== null) return mountPodcastDetail(panel, ctx, seriesId, claimFocus);
+    return mountListened(panel, ctx, claimFocus);
+  }
   if (playlistId !== null) return mountPlaylistDetail(panel, ctx, playlistId);
   return mountPlaylists(panel, ctx);
 }

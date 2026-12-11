@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.1.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
@@ -9,6 +9,8 @@ export const STORAGE_KEYS = Object.freeze({
   progress: 'myMPlayer.progress',
   rate: 'myMPlayer.rate',
   eventLog: 'myMPlayer.eventLog',
+  followed: 'myMPlayer.followed',
+  series: 'myMPlayer.series',
 });
 
 export const VIDEO_ID_PATTERN = /^[\w-]{11}$/;
@@ -111,3 +113,19 @@ export const SEEK_FORWARD_SECONDS = 30;
 export const DEFAULT_PLAYBACK_RATES = Object.freeze([0.75, 1, 1.25, 1.5, 1.75, 2]);
 export const DEFAULT_PLAYBACK_RATE = 1;
 export const RATE_APPLY_ATTEMPTS = 3;
+export const FOLLOWED_STORAGE_VERSION = 1;
+export const MAX_FOLLOWED = 100;
+// Episodi di una serie: pagine da 50 (1 unità l'una) fino a questo tetto, poi si smette di scaricare.
+export const SERIES_MAX_EPISODES = 500;
+// Tetto di pagine per uno scaricamento: 500 / 50 = 10, più margine per pagine con voci scartate.
+export const SERIES_MAX_PAGES = 12;
+export const SERIES_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+// Un elenco più vecchio di SERIES_CACHE_TTL_MS non è "fresco" ma resta consultabile (offline, errori, quota) fino a questo limite.
+export const SERIES_CACHE_LIMITS = Object.freeze({
+  ttlMs: 30 * 24 * 60 * 60 * 1000,
+  maxEntries: 20,
+  maxBytes: 1200 * 1024,
+});
+// Date di pubblicazione plausibili (ms): dopo il 2005 e prima del 2100.
+export const MIN_PUBLISHED_MS = Date.UTC(2005, 0, 1);
+export const MAX_PUBLISHED_MS = Date.UTC(2100, 0, 1);

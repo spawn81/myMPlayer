@@ -13,6 +13,7 @@ import { autoResumeOffer } from './auto-resume.js';
 import { logEvent } from './diagnostics.js';
 import { isEpisode } from './kind.js';
 import { setupMediaSession, updateMediaSession, updatePositionState } from './media-session.js';
+import { createFollowedStore } from './followed-store.js';
 import { createPlaylistStore } from './playlist-store.js';
 import { clampSeek, nextRate, normalizeRate, rateOptions } from './progress.js';
 import { createProgressStore } from './progress-store.js';
@@ -40,6 +41,10 @@ const playlists = createPlaylistStore({
 const progress = createProgressStore({
   read: () => storage.readJson(STORAGE_KEYS.progress, isObject, null),
   write: (data) => storage.writeJson(STORAGE_KEYS.progress, data),
+});
+const followed = createFollowedStore({
+  read: () => storage.readJson(STORAGE_KEYS.followed, isObject, null),
+  write: (data) => storage.writeJson(STORAGE_KEYS.followed, data),
 });
 let queue = queueOps.restoreQueue(storage.readJson(STORAGE_KEYS.queue, isObject, null));
 let player = null;
@@ -466,6 +471,7 @@ const ctx = {
   getQueue: () => queue,
   playlists,
   progress,
+  followed,
   subscribe(listener) {
     listeners.add(listener);
     return () => listeners.delete(listener);

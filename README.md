@@ -1,11 +1,11 @@
 # myMPlayer
 
-Player personale di musica e podcast che usa YouTube, pensato per il telefono (testato su Brave per Android). È una pagina statica in HTML, CSS e JavaScript puro: nessun framework, build o server. La riproduzione usa il player ufficiale incorporato di YouTube. Versione 1.0.0.
+Player personale di musica e podcast che usa YouTube, pensato per il telefono (testato su Brave per Android). È una pagina statica in HTML, CSS e JavaScript puro: nessun framework, build o server. La riproduzione usa il player ufficiale incorporato di YouTube. Versione 1.1.0.
 
 ## Funzioni
 
-- **Cerca**, con due schede: **Musica** e **Podcast** (Episodi e Serie). Il tocco su un risultato lo riproduce subito; il pulsante **Azioni** (⋯) apre in linea sotto la riga **Aggiungi in coda**, **Aggiungi a playlist…** e, per i podcast, **Segna come ascoltato**. **Riproduci tutti** e **Aggiungi tutti a playlist** compaiono sopra gli elenchi con almeno due brani.
-- **Quota e cache.** In Impostazioni una stima locale della quota giornaliera di YouTube (100 ricerche, 10.000 altre unità; si azzera a mezzanotte del Pacifico, circa le 09:00 in Italia). I risultati si tengono in cache per 24 ore (al massimo 40 ricerche): la cache contiene solo risultati di ricerca e si svuota dal pulsante in Impostazioni.
+- **Cerca**, con due schede: **Musica** e **Podcast** (Episodi e Serie). Il tocco su un risultato lo riproduce subito; il pulsante **Azioni** (⋯) apre in linea sotto la riga **Aggiungi in coda**, **Aggiungi a playlist…** e, per i podcast, **Segna come ascoltato**. **Riproduci tutti** e **Aggiungi tutti a playlist** compaiono sopra gli elenchi con almeno due brani. Ogni serie ha il pulsante **Segui** / **Segui già** (anche nel dettaglio della serie).
+- **Quota e cache.** In Impostazioni una stima locale della quota giornaliera di YouTube (100 ricerche, 10.000 altre unità; si azzera a mezzanotte del Pacifico, circa le 09:00 in Italia). I risultati si tengono in cache per 24 ore (al massimo 40 ricerche); gli elenchi di episodi dei podcast seguiti per 6 ore (al massimo 20 serie, conservati più a lungo solo per consultarli quando manca la rete o la quota). La cache non contiene coda, playlist, podcast seguiti o chiave e si svuota dal pulsante in Impostazioni: i podcast seguiti restano.
 - **Link incollato.** Il blocco "Incolla un link YouTube" compare in Cerca quando manca la chiave o la quota di ricerca è esaurita. Link, coda, playlist e riproduzione funzionano anche senza chiave; solo ricerca e titoli arricchiti la richiedono.
 - **Coda** (Libreria > Coda): fino a 200 brani, brano corrente evidenziato, **Rimuovi**, **Riordina** (Sposta su/giù), **Svuota** con conferma e **Annulla** per 8 secondi, **Salva coda come playlist**. Un video non incorporabile viene saltato. Alla fine dell'ultimo brano compare "Fine della coda". Coda e brano corrente si salvano e tornano all'avvio in stato "pronto": non parte nulla da solo.
 - **Playlist** (Libreria > Playlist): fino a 50 playlist da 200 brani, nomi da 1 a 60 caratteri, senza duplicati. Rinomina, elimina (con Annulla), riordina, riproduci tutte, aggiungi tutto in coda.
@@ -15,9 +15,11 @@ Player personale di musica e podcast che usa YouTube, pensato per il telefono (t
   - **Riprendi dal punto:** la posizione degli episodi si salva (alla pausa, al cambio brano, a fine episodio, in background e ogni 10 secondi mentre suona). Riavviando un episodio compare "Riprendi da 12:34" con **Dall'inizio**.
   - **Velocità:** un pulsante nel mini-player passa tra 0,75 · 1 · 1,25 · 1,5 · 1,75 · 2×. La scelta si ricorda; la musica va sempre a 1×.
   - **−15 s / +30 s** nel mini-player e nella notifica del telefono (Media Session).
-  - **Ascoltati:** un episodio è ascoltato oltre il 95 % o a fine episodio. Compare "Ascoltato" nelle liste e in Libreria > Ascoltati ("In corso" e "Finiti").
+  - **Ascoltati:** un episodio è ascoltato oltre il 95 % o a fine episodio. Compare "Ascoltato" nelle liste e in Libreria > Podcast ("In corso" e "Finiti").
+  - **Podcast seguiti** (Libreria > Podcast). In Cerca > Podcast > Serie tocca **Segui** su una serie (nessuna richiesta, si salva solo sul telefono; **Non seguire più** ha Annulla per 8 secondi, massimo 100 seguiti). In Libreria > Podcast il gruppo **Seguiti** li elenca in ordine alfabetico con "N da ascoltare" (calcolato in locale da cache e ascolti: l'elenco non fa mai richieste) e "Aggiornato 2 ore fa". Il tocco apre il dettaglio (`#/libreria/podcast/<id>`; Indietro di Android torna all'elenco): gruppi **In corso** e **Da ascoltare**, dal più recente per data di pubblicazione, **Riproduci tutti** e **Aggiungi tutti in coda** (solo In corso e Da ascoltare) e **Mostra anche ascoltati**.
+  - **Costo in quota.** Il dettaglio scarica gli episodi solo se la cache ha più di 6 ore o manca, oppure con **Aggiorna**. Ogni pagina da 50 episodi costa 1 unità (non una ricerca): fino a 10 richieste per 500 episodi, il massimo scaricato; oltre, una nota avvisa che i più recenti potrebbero mancare. Se la quota è esaurita o manca la chiave resta l'elenco in cache.
 - **Riprendi sul passaggio automatico.** Quando YouTube passa da solo a un episodio che avevi già iniziato, l'episodio parte da 0 e compare il toast "Riprendi da 12:34" con il pulsante **Vai**.
-- **Libreria** con tre segmenti: **Coda**, **Playlist**, **Ascoltati**.
+- **Libreria** con tre segmenti: **Coda**, **Playlist**, **Podcast** (`#/libreria/ascoltati` porta ancora qui).
 - Orizzontale: video e barra di navigazione a sinistra, schermata e mini-player a destra.
 
 ## Creare la chiave API di YouTube
@@ -61,9 +63,10 @@ I percorsi sono relativi, quindi funziona sotto il nome del repository. Non apri
 
 ## Limiti noti
 
-- **Passaggio automatico:** quando YouTube passa da solo a un episodio già iniziato, questo parte da 0. Il cambio brano lo decide il player di YouTube: farlo decidere alla pagina romperebbe la riproduzione a schermo spento. Per questo c'è il toast "Riprendi da…". Toccando l'episodio in coda o in Ascoltati si riprende dal punto salvato.
+- **Passaggio automatico:** quando YouTube passa da solo a un episodio già iniziato, questo parte da 0. Il cambio brano lo decide il player di YouTube: farlo decidere alla pagina romperebbe la riproduzione a schermo spento. Per questo c'è il toast "Riprendi da…". Toccando l'episodio in coda o in Podcast si riprende dal punto salvato.
 - **Modifiche alla coda mentre suona** (aggiungere, rimuovere, riordinare) causano un breve stacco di circa un secondo, perché la playlist del player viene ricaricata.
 - **Cache del browser:** dopo ogni pubblicazione, GitHub Pages fa tenere i file al browser per circa 10 minuti. Se non vedi le novità, aspetta e controlla la versione in **Impostazioni > Informazioni**.
+- **Serie lunghe:** si scaricano al massimo 500 episodi per serie. Oltre, YouTube non garantisce l'ordine della playlist e i più recenti potrebbero mancare.
 - Una posizione sotto i 10 secondi non si salva. Un episodio ascoltato non cambia da solo, solo a mano.
 
 ## Registro eventi (diagnostica temporanea)
@@ -85,7 +88,7 @@ manifest.webmanifest  app installabile
 css/                  tokens, base, components, screens, diagnostics
 icons/                icone 192, 512 e maskable (PNG opachi)
 js/main.js            player, coda, ctx per le schermate
-js/*.js               moduli puri: coda, playlist, progressi, api, cache, quota, url
+js/*.js               moduli puri: coda, playlist, progressi, seguiti, episodi delle serie, api, cache, quota, url
 js/ui/                schermate e componenti (solo DOM, testo con textContent)
 tests/                test Node
 docs/                 brief di design e relazioni di sicurezza

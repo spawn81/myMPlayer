@@ -25,10 +25,13 @@ function cover(item) {
  * (il selettore si apre dentro lo stesso pannello) e, per gli episodi, "Segna come ascoltato" / "Segna come da ascoltare".
  * Un solo pannello aperto per elenco; Escape o un secondo tocco su "Azioni" lo chiudono, e dopo un'azione
  * il pannello si chiude e il focus torna su "Azioni". "Riproduci dopo" non esiste come funzione e non è offerto.
- * Una serie è una riga con il solo pulsante "Apri".
+ * Una serie è una riga con il pulsante "Apri" e, se c'è `createFollow(item)`, sotto il titolo il pulsante "Segui" (in una .button-row).
+ * Per gli elenchi di episodi di un podcast seguito: `extraMeta(item)` aggiunge righe di testo (data, posizione),
+ * `playLabel(item, context)` cambia il nome accessibile del tocco sulla riga e `isCurrent(item)` evidenzia l'episodio in riproduzione.
  * Per gli episodi, `isListened(item)` mostra il segno "Ascoltato" (icona e testo) e `onToggleListened(item)` aggiunge
  * la voce di segno; "Azioni" ha data-action="more" per ritrovare il focus dopo il ridisegno.
- * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close), isListened?(item), onToggleListened?(item) }.
+ * handlers: { onPlay(item), onAdd(item), onOpen(item), createPicker?(item, close), isListened?(item), onToggleListened?(item),
+ *   createFollow?(item), extraMeta?(item), playLabel?(item, context), isCurrent?(item) }.
  */
 export function renderTrackList(items, handlers) {
   const list = el('ul', { class: 'rows card' });
@@ -84,20 +87,25 @@ export function renderTrackList(items, handlers) {
     const listened = !isSeries && handlers.isListened?.(item) === true;
     const meta = [];
     if (listened) meta.push(el('span', { class: 'row__flag row__flag--ok' }, [icon('check'), el('span', { text: 'Ascoltato' })]));
+    const isCurrent = !isSeries && handlers.isCurrent?.(item) === true;
+    if (isCurrent) meta.push(el('span', { class: 'row__now' }, [el('span', { class: 'eq', attrs: { 'aria-hidden': 'true' } }, [el('i'), el('i'), el('i')]), el('span', { text: 'In riproduzione' })]));
     if (item.channel !== '') meta.push(el('span', { class: 'row__meta', text: item.channel }));
+    if (!isSeries) meta.push(...(handlers.extraMeta?.(item) ?? []));
     const details = [cover(item), el('span', { class: 'row__text' }, [el('span', { class: 'row__title', text: item.title }), ...meta])];
     const context = `«${item.title}»${item.channel ? `, ${item.channel}` : ''}${listened ? '. Ascoltato' : ''}`;
     if (isSeries) {
       const openSeries = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Apri la serie ${context}` } }, details);
       openSeries.addEventListener('click', () => handlers.onOpen(item));
-      list.append(el('li', { class: 'row', attrs: { 'data-id': item.id } }, [openSeries]));
+      const follow = handlers.createFollow?.(item);
+      const children = follow ? [openSeries, el('div', { class: 'row__follow' }, [el('div', { class: 'button-row' }, [follow])])] : [openSeries];
+      list.append(el('li', { class: 'row row--series', attrs: { 'data-id': item.id } }, children));
       continue;
     }
-    const play = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': `Riproduci ${context}` } }, details);
+    const play = el('button', { class: 'row__main', attrs: { type: 'button', 'aria-label': handlers.playLabel?.(item, context) ?? `Riproduci ${context}` } }, details);
     play.addEventListener('click', () => handlers.onPlay(item));
     const more = iconButton('more', `Azioni per «${item.title}»`, `${item.id}:more`, 'more');
     more.setAttribute('aria-expanded', 'false');
-    const li = el('li', { class: 'row row--result', attrs: { 'data-id': item.id } }, [play, more]);
+    const li = el('li', { class: 'row row--result', attrs: { 'data-id': item.id, 'aria-current': isCurrent ? 'true' : null } }, [play, more]);
     more.addEventListener('click', () => {
       const wasOpen = open !== null && open.button === more;
       closeOpen(false);

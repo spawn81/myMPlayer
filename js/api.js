@@ -2,7 +2,9 @@ import {
   API_BASE,
   API_TIMEOUT_MS,
   MAX_PAGE_TOKEN_LENGTH,
+  MAX_PUBLISHED_MS,
   MAX_TITLE_LENGTH,
+  MIN_PUBLISHED_MS,
   OEMBED_URL,
   PLAYLIST_ID_PATTERN,
   PLAYLIST_ITEMS_PAGE_SIZE,
@@ -16,10 +18,11 @@ import { isValidVideoId, safeThumbnailUrl } from './url.js';
 
 const QUOTA_REASONS = ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded'];
 const KEY_INVALID_REASONS = ['keyInvalid', 'API_KEY_INVALID'];
+const GONE_REASONS = ['playlistNotFound', 'playlistItemsNotAccessible'];
 const UNAVAILABLE_TITLES = ['Private video', 'Deleted video'];
 
 export class ApiError extends Error {
-  /** kind: 'no-key' | 'network' | 'invalid-key' | 'quota' | 'forbidden' | 'http' */
+  /** kind: 'no-key' | 'network' | 'invalid-key' | 'quota' | 'forbidden' | 'not-found' | 'http' */
   constructor(kind, status = 0) {
     super(kind);
     this.name = 'ApiError';
@@ -40,6 +43,7 @@ export function classifyFailure(status, body) {
   const reasons = reasonsOf(body);
   if (reasons.some((reason) => QUOTA_REASONS.includes(reason))) return new ApiError('quota', status);
   if (reasons.some((reason) => KEY_INVALID_REASONS.includes(reason))) return new ApiError('invalid-key', status);
+  if (status === 404 || reasons.some((reason) => GONE_REASONS.includes(reason))) return new ApiError('not-found', status);
   if (status === 403) return new ApiError('forbidden', status);
   return new ApiError('http', status);
 }
@@ -137,6 +141,33 @@ export function parsePlaylistItemsResponse(json) {
   return pageOf(json, items);
 }
 
+/** Data ISO 8601 -> millisecondi (intero) se plausibile, altrimenti 0 ("senza data"). */
+export function parsePublishedAt(value) {
+  if (typeof value !== 'string' || value.length > 40) return 0;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && time >= MIN_PUBLISHED_MS && time < MAX_PUBLISHED_MS ? Math.floor(time) : 0;
+}
+/**
+ * Risposta di playlistItems.list (part=snippet,contentDetails) per gli episodi di una serie ->
+ * { episodes: [{ id, title, channel, publishedAt }], rawCount, nextPageToken }.
+ * Scarta video privati o eliminati e voci senza id valido. La data è contentDetails.videoPublishedAt,
+ * con ripiego su snippet.publishedAt (quando è stato aggiunto alla playlist); 0 se manca o non è plausibile.
+ * `rawCount` è il numero di voci ricevute, anche scartate: serve a fermarsi al tetto di episodi.
+ */
+export function parseSeriesPage(json) {
+  const rawItems = Array.isArray(json?.items) ? json.items : [];
+  const episodes = [];
+  for (const raw of rawItems) {
+    const snippet = raw?.snippet;
+    const title = cleanText(snippet?.title);
+    const id = snippet?.resourceId?.videoId;
+    if (!isValidVideoId(id) || title === '' || UNAVAILABLE_TITLES.includes(title)) continue;
+    const published = parsePublishedAt(raw?.contentDetails?.videoPublishedAt) || parsePublishedAt(snippet?.publishedAt);
+    episodes.push({ id, title, channel: cleanText(snippet?.videoOwnerChannelTitle), publishedAt: published });
+  }
+  const token = typeof json?.nextPageToken === 'string' && json.nextPageToken.length <= MAX_PAGE_TOKEN_LENGTH ? json.nextPageToken : null;
+  return { episodes, rawCount: rawItems.length, nextPageToken: token };
+}
 export async function searchItems(key, kind, query) {
   const definition = SEARCH_KINDS[kind];
   const params = { part: 'snippet', q: query, maxResults: String(SEARCH_MAX_RESULTS), ...definition.params };
@@ -149,6 +180,11 @@ export async function listPlaylistItems(key, playlistId, pageToken) {
   return parsePlaylistItemsResponse(await getJson(apiUrl('playlistItems', key, params)));
 }
 
+export async function listSeriesPage(key, playlistId, pageToken) {
+  const params = { part: 'snippet,contentDetails', playlistId, maxResults: String(PLAYLIST_ITEMS_PAGE_SIZE) };
+  if (pageToken) params.pageToken = pageToken;
+  return parseSeriesPage(await getJson(apiUrl('playlistItems', key, params)));
+}
 /** Richiesta minima (1 unità) per controllare che la chiave funzioni. */
 export async function verifyKey(key) {
   await getJson(apiUrl('videos', key, { part: 'id', id: VERIFY_VIDEO_ID }));

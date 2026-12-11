@@ -61,7 +61,7 @@ function mount(outlet, ctx) {
     group('q', 'Quota (stima)', [quotaBox]),
     group('c', 'Cache', [
       cacheText,
-      el('p', { class: 'hint', text: 'La cache contiene solo risultati di ricerca: non coda, playlist o chiave.' }),
+      el('p', { class: 'hint', text: 'La cache contiene risultati di ricerca ed elenchi di episodi: non coda, playlist, podcast seguiti o chiave.' }),
       el('div', { class: 'button-row' }, [cacheButton]),
     ]),
     group('l', 'Registro eventi', eventLogPanel()),
@@ -99,7 +99,7 @@ function mount(outlet, ctx) {
 
   function paintCache() {
     const info = service.getCacheInfo();
-    cacheText.textContent = `${info.count} risultati salvati (≈ ${Math.ceil(info.bytes / BYTES_PER_KB)} KB)`;
+    cacheText.textContent = `${info.count} risultati di ricerca e ${info.series} elenchi di episodi salvati (≈ ${Math.ceil(info.bytes / BYTES_PER_KB)} KB)`;
   }
 
   function paintAll() {

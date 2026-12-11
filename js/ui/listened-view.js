@@ -1,16 +1,18 @@
 import { thumbnailUrl } from '../url.js';
 import { el, formatTime, icon } from './dom.js';
+import { followedGroup, followedSummaries } from './followed-view.js';
 import { quoted } from './messages.js';
+import { peekListFocus, takeListFocus } from './podcast-nav.js';
 const COVER_WIDTH = 80;
 const COVER_HEIGHT = 45;
-const EMPTY_TEXT = 'Qui compaiono gli episodi che ascolti.';
 /**
- * Libreria > Ascoltati: "In corso" (con posizione) e "Finiti", ciascuno con titolo fuori e card sotto.
+ * Libreria > Podcast: "Seguiti" (serie seguite, vedi followed-view.js), "In corso" (con posizione) e "Finiti", ciascuno con titolo fuori e card sotto.
  * Lo stato è sempre testuale ("In corso · 12:30 di 45:10", "Ascoltato"); la barretta è solo un di più.
  * Azioni in linea: Riprendi / Riproduci, Segna come ascoltato, Rimuovi dallo storico.
+ * `claimFocus()` si chiama se questa vista decide da sola il focus (ritorno dal dettaglio di un podcast): il router non lo sposta sul titolo.
  * Restituisce la funzione che toglie gli ascoltatori.
  */
-export function mountListened(container, ctx) {
+export function mountListened(container, ctx, claimFocus = () => {}) {
   const store = ctx.progress;
   let wantFocus = null;
   let shown = '';
@@ -80,27 +82,28 @@ export function mountListened(container, ctx) {
     const { inProgress, done } = store.groups();
     const current = ctx.getQueue();
     const currentId = current.items[current.index]?.id ?? '';
-    const signature = JSON.stringify([inProgress, done, currentId]);
+    const followedRows = followedSummaries(ctx);
+    const signature = JSON.stringify([followedRows, inProgress, done, currentId]);
     if (signature === shown) return;
     shown = signature;
+    const queued = takeListFocus();
+    if (queued !== null) wantFocus = queued;
     const active = document.activeElement;
     if (wantFocus === null && active instanceof HTMLElement && container.contains(active) && active.dataset.focus) wantFocus = active.dataset.focus;
-    if (inProgress.length === 0 && done.length === 0) {
-      const search = el('a', { class: 'btn btn--primary', text: 'Cerca un podcast', attrs: { href: '#/cerca', 'data-focus': 'fallback' } });
-      container.replaceChildren(el('div', { class: 'block' }, [el('p', { text: EMPTY_TEXT }), search]));
-    } else {
-      const nodes = [el('h2', { class: 'section-title', text: 'Ascoltati', attrs: { tabindex: '-1', 'data-focus': 'fallback' } })];
-      if (inProgress.length > 0) nodes.push(group('In corso', inProgress, 'progress', currentId));
-      if (done.length > 0) nodes.push(group('Finiti', done, 'done', currentId));
-      container.replaceChildren(...nodes);
-    }
+    const nodes = [el('h2', { class: 'section-title', text: 'Podcast', attrs: { tabindex: '-1', 'data-focus': 'fallback' } }), followedGroup(followedRows)];
+    if (inProgress.length > 0) nodes.push(group('In corso', inProgress, 'progress', currentId));
+    if (done.length > 0) nodes.push(group('Finiti', done, 'done', currentId));
+    container.replaceChildren(...nodes);
     focusAfterPaint();
   }
+  if (peekListFocus() !== null) claimFocus();
   paint();
   const stopStore = store.subscribe(paint);
   const stopQueue = ctx.subscribe(paint);
+  const stopFollowed = ctx.followed.subscribe(paint);
   return () => {
     stopStore();
     stopQueue();
+    stopFollowed();
   };
 }

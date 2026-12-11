@@ -6,6 +6,7 @@ import * as service from '../service.js';
 import { getApiKey } from '../storage.js';
 import { parseVideoLink } from '../url.js';
 import { el, icon, uniqueId } from './dom.js';
+import { createFollowButton } from './follow-button.js';
 import { apiErrorMessage, MESSAGES } from './messages.js';
 import { pageHeading } from './router.js';
 import { createBulkPlaylistPicker, createPlaylistPicker } from './playlist-picker.js';
@@ -52,11 +53,12 @@ function block(text, children = [], urgent = false) {
 
 /**
  * "Riproduci tutti" e "Aggiungi tutti a playlist" per un elenco con più di un brano; `label` descrive l'elenco per chi usa lo screen reader.
+ * `extras` sono altri pulsanti (es. "Segui") messi nella stessa riga, subito dopo "Riproduci tutti"; senza due brani resta solo la riga con gli extra.
  * Il selettore delle playlist si apre in linea sotto i pulsanti e, chiudendolo, il focus torna sul pulsante.
  */
-function playAllButton(items, label, ctx) {
+function playAllButton(items, label, ctx, extras = []) {
   const tracks = items.filter((item) => item.kind !== 'playlist').map(toTrack);
-  if (tracks.length < 2) return null;
+  if (tracks.length < 2) return extras.length > 0 ? el('div', { class: 'bulk-actions' }, [el('div', { class: 'button-row' }, extras)]) : null;
   const button = el('button', {
     class: 'btn btn--primary',
     text: `Riproduci tutti (${tracks.length})`,
@@ -85,7 +87,7 @@ function playAllButton(items, label, ctx) {
     toPlaylist.setAttribute('aria-expanded', 'true');
     picker.querySelector('[data-focus="picker"]')?.focus();
   });
-  return el('div', { class: 'bulk-actions' }, [el('div', { class: 'button-row' }, [button, toPlaylist]), slot]);
+  return el('div', { class: 'bulk-actions' }, [el('div', { class: 'button-row' }, [button, ...extras, toPlaylist]), slot]);
 }
 function settingsLink() {
   return el('a', { class: 'btn', text: 'Vai a Impostazioni', attrs: { href: '#/impostazioni' } });
@@ -273,8 +275,9 @@ function mount(outlet, ctx) {
       }
     });
     const nodes = [back, el('h2', { class: 'section-title', text: s.playlist.title, attrs: { tabindex: '-1' } })];
+    const follow = createFollowButton(ctx, s.playlist);
+    nodes.push(playAllButton(s.items, s.playlist.title, resultsCtx, [follow]) ?? el('div', { class: 'button-row' }, [follow]));
     if (s.items.length > 0) {
-      nodes.push(playAllButton(s.items, s.playlist.title, resultsCtx));
       nodes.push(renderTrackList(s.items, { ...trackHandlers(), onOpen: undefined }));
     }
     if (s.status === 'loading') nodes.push(s.items.length === 0 ? renderSkeleton() : el('p', { class: 'hint', text: 'Caricamento…' }));
@@ -297,7 +300,7 @@ function mount(outlet, ctx) {
     if (k.items.length === 0) return [block(`Nessun risultato per «${k.query}».`)];
     return [
       playAllButton(k.items, `risultati per ${k.query}`, resultsCtx),
-      renderTrackList(k.items, { ...trackHandlers(), onOpen: openSeries }),
+      renderTrackList(k.items, { ...trackHandlers(), onOpen: openSeries, createFollow: (item) => createFollowButton(ctx, item) }),
     ];
   }
 
@@ -306,7 +309,11 @@ function mount(outlet, ctx) {
     const k = state.kinds[kind];
     const shown = kind === 'series' && state.series ? state.series.items : k.status === 'ok' ? k.items : [];
     const hasResults = shown.length > 0;
+    // Un ridisegno (es. episodi appena caricati) non deve far perdere il focus al pulsante "Segui".
+    const active = document.activeElement;
+    const followKey = active instanceof HTMLElement && panel.contains(active) && active.dataset.focus?.endsWith(':follow') ? active.dataset.focus : null;
     panel.replaceChildren(...resultsView(kind).filter((node) => node !== null));
+    if (followKey !== null) panel.querySelector(`[data-focus="${CSS.escape(followKey)}"]`)?.focus();
     panel.setAttribute('aria-busy', String(k.status === 'loading'));
     const reason = linkFallbackReason({ hasKey: getApiKey() !== null, quotaExceeded: service.isQuotaExceeded() });
     if (reason === null) {

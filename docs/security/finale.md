@@ -150,3 +150,80 @@ Conforme (rivisto, invariato rispetto alla fase 3): 1 MB controllato su `file.si
 - `ApiError`/`classifyFailure`: `String(error)` e `error.message` non contengono mai `key=` né la chiave (se non esiste ancora, come in F1).
 - `restoreQueue`/`restoreProgress`/`restorePlaylists`: contenitori con `__proto__`, `constructor` come id, numeri negativi o `NaN`, tipi sbagliati: stato vuoto o voce scartata, nessun errore.
 - `tests/event-log.test.js`: `parseLog` con 10.000 voci o voci da 1 MB non supera `MAX_BYTES` dopo il primo `record`.
+
+---
+
+# Podcast seguiti (modifiche non committate, `APP_VERSION` 1.1.0)
+
+## Esito: APPROVATO CON RISERVE
+
+Nessun finding Critico, Alto o Medio. Restano un finding Basso (S-P1) e tre Info. Nessuna nuova origine nella CSP, nessun sink DOM, nessun percorso che porti la chiave in messaggi, log o cache.
+
+Scope esaminato: `git status` e `git diff` (modificati: `js/api.js`, `js/config.js`, `js/main.js`, `js/service.js`, `js/ui/library-screen.js`, `js/ui/listened-view.js`, `js/ui/messages.js`, `js/ui/search-screen.js`, `js/ui/settings-screen.js`, `js/ui/track-list.js`, CSS, README) e file non tracciati letti per intero: `js/followed.js`, `js/followed-store.js`, `js/series.js`, `js/ui/follow-button.js`, `js/ui/followed-view.js`, `js/ui/podcast-detail.js`, `js/ui/podcast-nav.js`. Letti anche `js/cache.js`, `js/ui/router.js`, `js/ui/dom.js`, `js/playlists.js` (`own`, `cleanText`), `index.html` (CSP). Il comando sulla directory `.kiro/steering/` non è stato eseguito: le regole di progetto sono quelle già in contesto (`team-agenti`, `stack-web`).
+
+Non verificato:
+- `npm test`: non eseguito (comando non permesso a questo ruolo). Ho letto la logica, non i nuovi test (`tests/followed.test.js`, `series.test.js`, `series-service.test.js`, `layout.test.js`): non confermo che passino né cosa coprano.
+- Comportamento nel browser (focus, `location.replace`, back di Android, quota `localStorage` reale): nessun browser.
+- Risposte reali di `playlistItems.list` per playlist private/rimosse (se Google risponde 404 `playlistNotFound` o 403 `playlistItemsNotAccessible`): ipotesi di `GONE_REASONS`, da provare con una chiave vera.
+
+Comandi eseguiti (solo lettura): `git status --short`, `git diff` sui file indicati, `grep -rnE` su `key=`, `innerHTML`, `console.`, `localStorage`, `insertAdjacent`, `.href =`, `location.(hash|replace|assign)`, `pattern:`. Esito: nessun sink con dati esterni; `key=` solo in `js/event-log.js` (redazione) e `js/api.js` (`searchParams.set('key', …)`); `location.replace` solo in `js/ui/podcast-detail.js:125` con costante `LIST_HASH`.
+
+## Verifiche richieste
+
+| Punto | Esito | Evidenza |
+|---|---|---|
+| Id playlist da hash | OK | `library-screen.js:27-29` `parseLibraryPath` valida con `isValidPlaylistId` (`^[\w-]{10,64}$`, `followed.js:11`); id non valido → `seriesId: null` → elenco. In più `library-screen.js:60` monta il dettaglio solo se `ctx.followed.find(seriesId) !== null`: un id valido ma non seguito non genera richieste né UI. Il router (`router.js:16`) confronta solo con `^\/libreria`; l'id non arriva a nessun altro sink. Parti extra dopo l'id sono ignorate. |
+| Id playlist da API | OK | `api.js:90-95` `isValidItem` (playlist: `PLAYLIST_ID_PATTERN` + `thumb` null o `safeThumbnailUrl`) prima di cache e UI; `followed.js:14-24` `cleanItem` ricontrolla id, tronca titolo/canale (200), `safeThumbnailUrl` per `thumb`. |
+| Id video da API | OK | `api.js:163-166` `isValidVideoId` su `snippet.resourceId.videoId`, scarta titoli vuoti e `Private video`/`Deleted video`; titolo e canale passano da `cleanText` (decodifica, trim, 200). |
+| Id da `localStorage` | OK | `followed.js:79-95` `restoreFollowed`: `isRecord`, `own()`, versione `v`, voce per voce, doppioni scartati, tetto 100. `series.js:19-41` `isValidEpisode`/`isValidSeriesData`: id video, tipi, lunghezze, `publishedAt` intero sicuro nell'intervallo 2005-2100, massimo 500 episodi. `service.js:127-130` `loadSeriesCache` usa `cache.sanitizeEntries` con questo controllo. |
+| URL con `searchParams` | OK | `api.js:75-79` `apiUrl` usa `new URL` e `searchParams.set` (codifica); `listSeriesPage` (`api.js:183-187`) passa `playlistId` e `pageToken` come valori, mai concatenati. `loadSeries` rifiuta id non validi prima di ogni richiesta (`service.js:152`). `pageToken` ≤ 256 caratteri (`api.js:174`). Nota: `listSeriesPage` non ricontrolla l'id da sola (S-P3). |
+| Chiave in messaggi/log/cache | OK | `ApiError` porta solo `kind`/`status`; `classifyFailure` non include l'URL; `loadSeries` ritorna `ApiError` (non i messaggi di `fetch`); nessuna chiamata `logEvent` nei file nuovi; la cache serie salva solo episodi validati. La nuova `not-found` è mostrata con `SERIES_MESSAGES.gone` (testo fisso). Le altre schermate mostrano `apiErrorMessage`, che per `not-found` ricade nel messaggio generico con il solo codice di stato (`messages.js:63`). |
+| Sink DOM | OK | Tutto il testo esterno passa da `el(..., { text })` (`textContent`) o da attributi non eseguibili (`aria-label`, `datetime`, `data-focus`). `img.src` solo da `safeThumbnailUrl` (`followed-view.js:11`). `bar.style.width` (`podcast-detail.js:~189`) è CSSOM con un numero 0-100 calcolato da posizione/durata validate dallo store dei progressi: ammesso da `style-src 'self'`. I selettori con valori dinamici usano `CSS.escape` (`podcast-detail.js:40`, `search-screen.js` diff). Nessun `innerHTML`/`insertAdjacent`. |
+| Prototype pollution | OK | `cache.js:36-42` `sanitizeEntries` usa `Object.create(null)` e scarta chiavi senza `|` (`__proto__`); `store()`/`prune()` usano chiavi `series|<id valido>`. `followed.js`/`series.js` leggono con `own()`; nessun merge né `for...in`. |
+| Limiti di dimensione | OK con riserva | 100 seguiti (`MAX_FOLLOWED`), 500 episodi per serie, 20 serie e 1,2 MB per la cache (`config.js` `SERIES_CACHE_LIMITS`), TTL 30 giorni; `persistEntries` dimezza i limiti se lo spazio finisce e poi rimuove la chiave (`service.js:62-71`). I seguiti stanno in una chiave separata, non toccata da "Svuota cache". Riserva: S-P1 (numero di pagine non limitato). |
+| `location.replace` | OK | `podcast-detail.js:125` usa `LIST_HASH` costante; `followed-view.js:47` assegna `location.hash = detailHash(item.id)` con id già validato dallo store. |
+| CSP | OK | `index.html:5` non è nel diff. Nuove richieste: stesso host `www.googleapis.com` (già in `connect-src`); copertine `i.ytimg.com` (già in `img-src`). Nessuna origine nuova, nessun `unsafe-*`. |
+
+## Finding
+
+### S-P1 · [BASSA] Il ciclo di paginazione non ha un tetto di richieste: pagine vuote con `nextPageToken` consumano quota  (CWE-835 / OWASP API4)
+- Dove: `js/service.js:187-200` (ciclo `for (;;)`), `js/series.js:76-79` (`nextStep`), `js/api.js:157-170` (`rawCount`).
+- Problema: il ciclo si ferma solo se manca `nextPageToken` o se `received >= 500`, dove `received` somma le voci ricevute. Una risposta con `items: []` (o ripetuta con lo stesso token) e un `nextPageToken` non fa avanzare `received`. Ogni giro costa 1 unità, ed è già contata da `counted`, ma la quota viene controllata solo prima del ciclo (`service.js:180`), non a ogni pagina. Il ciclo termina solo quando Google risponde `quotaExceeded` (fino a 10.000 unità). La UI promette "fino a 10 richieste" (`requestsFor`, `series.js:88-92`), ma il codice non lo impone.
+- Scenario di attacco: nessun attore esterno oggi (la risposta viene da `googleapis.com` su HTTPS, host fidato). Succede con un difetto o un comportamento anomalo dell'API (pagine vuote per video privati filtrati, token ripetuto). Impatto: quota giornaliera esaurita per tutte le funzioni (ricerca inclusa) fino alle 09:00.
+- Fix consigliata: contare le pagine, non solo le voci. In `downloadSeries`: `const MAX_PAGES = Math.ceil(SERIES_MAX_EPISODES / PLAYLIST_ITEMS_PAGE_SIZE) + 2;` e, a ogni giro, `if (pageCount >= MAX_PAGES) { truncated = true; break; }`. In più interrompere se `page.nextPageToken === token` (token ripetuto). Test: un `fetch` simulato che risponde sempre `{ items: [], nextPageToken: 'x' }` produce al massimo `MAX_PAGES` richieste.
+- Stato: confermato (lettura del codice; nessuna prova con l'API reale).
+- Impatto UX della fix: nessuno (al massimo una serie anomala risulta "troncata").
+
+### S-P2 · [INFO] Ogni disegno di Libreria > Podcast rilegge e rivalida tutta la cache delle serie  (CWE-400, prestazioni)
+- Dove: `js/ui/followed-view.js:26-30` (`followedSummaries`), `js/service.js:144-148` (`peekAllSeries` → `loadSeriesCache` → `JSON.parse` + `sanitizeEntries` su fino a 1,2 MB, ogni episodio controllato), chiamata a ogni `paint()` di `js/ui/listened-view.js:85`.
+- Problema: `paint` parte a ogni notifica dello store dei progressi, della coda e dei seguiti. Mentre un episodio è in riproduzione e la schermata Podcast è aperta, i progressi aggiornano di continuo la posizione: ogni notifica rilegge e valida la cache. La signature evita il ridisegno del DOM ma non la lettura. Nessun effetto sulla sicurezza; può rallentare un telefono lento. Non misurato.
+- Fix consigliata: tenere la cache letta in memoria e invalidarla alla scrittura (`persistEntries`/`clearCache`), oppure leggere una volta in `mountListened` e aggiornare solo al cambio dei seguiti.
+- Stato: probabile (frequenza delle notifiche dei progressi non verificata).
+- Impatto UX della fix: nessuno.
+
+### S-P3 · [INFO] `listSeriesPage` e `peekAllSeries` non ricontrollano i propri input  (CWE-20, difesa in profondità)
+- Dove: `js/api.js:183-187` (nessun controllo di `playlistId`), `js/service.js:146` (`key.slice('series|'.length)` senza controllare il prefisso né l'id).
+- Problema: oggi l'unico chiamante (`downloadSeries`) valida l'id e il valore va comunque in `searchParams` (codificato), quindi non c'è injection. Una futura chiamata diretta a `listSeriesPage` con un id non validato manderebbe a Google un valore qualsiasi. In `peekAllSeries` una chiave `x|y` in `localStorage` finisce nella mappa con un id sbagliato: innocuo, `followedSummaries` cerca solo id seguiti.
+- Fix consigliata: in `listSeriesPage` `if (!PLAYLIST_ID_PATTERN.test(playlistId)) throw new ApiError('http');` e in `peekAllSeries` saltare le chiavi che non iniziano con `series|`.
+- Stato: confermato. Impatto UX: nessuno.
+
+### S-P4 · [INFO] `savedAt` nel futuro tiene "fresca" una serie per sempre  (CWE-754)
+- Dove: `js/service.js:135` (`Date.now() - entry.savedAt <= SERIES_CACHE_TTL_MS`), `js/cache.js:24-25` (`Number.isFinite` senza limite superiore), `cache.prune` (`now - savedAt <= ttlMs`).
+- Problema: una voce con `savedAt` maggiore dell'ora attuale (orologio del telefono tornato indietro, o `localStorage` modificato) risulta fresca e non scade: l'elenco non si aggiorna da solo e "Aggiornato ora" è falso. Solo chi controlla `localStorage` può farlo, e a quel punto ha già la chiave (RR-01): nessun escalation. Il rischio reale è l'orologio sbagliato.
+- Fix consigliata: trattare `savedAt > Date.now() + 60_000` come non fresco, o scartarlo in `describeSeries`.
+- Stato: confermato. Impatto UX: nessuno.
+
+## Note positive verificate
+- `classifyFailure` (`api.js:41-49`): `playlistNotFound`/`playlistItemsNotAccessible` e 404 diventano `not-found` solo dopo quota e chiave non valida; 403 con altri motivi resta `forbidden`. `setGone` rende persistente solo un booleano (`podcast-detail.js:92-93`); la voce si riprende da sola al prossimo esito riuscito.
+- Condivisione dei download (`service.js:150-165`): due richieste sulla stessa serie fanno una sola serie di richieste; l'esito arriva a chi si è smontato solo come dato (`latest.isCurrent`).
+- Esito `storage-full` di `follow`/`restore`: la modifica non vale, nessuno stato in memoria diverso da quello salvato (`followed-store.js:15-22`).
+- L'annulla di "Non seguire più" ricostruisce la voce da `cleanItem` (`followed.js:61-66`), non da dati grezzi.
+
+## Test di sicurezza consigliati da automatizzare
+- `loadSeries` con `fetch` che risponde sempre `{ items: [], nextPageToken: 'x' }`: al massimo `MAX_PAGES` richieste (S-P1).
+- `parseLibraryPath('#/libreria/podcast/<script>')`, `.../../x`, id da 9 e 65 caratteri: `seriesId` nullo; id valido ma non seguito mostra l'elenco.
+- `restoreFollowed` e `loadSeriesCache` con `__proto__`, `constructor`, `items` oltre 100/500, `thumb` `https://evil.example/x.jpg`, `publishedAt` negativo o `NaN`: voci scartate, nessun errore.
+- `listSeriesPage` con id `a&key=b` e `pageToken` con `&`/`#`: l'URL ha un solo `key` e i valori codificati.
+- Un `ApiError` di `loadSeries` (rete, 404, quota) non contiene `key=` né `AIza` in `message`, `String(error)` o nei testi di `podcast-detail`.
+- Controllo statico: nessun `innerHTML` né `insertAdjacent` nei nuovi file `js/ui/*`; `localStorage` solo in `js/storage.js`.
+- `index.html`: la CSP non contiene origini diverse da quelle elencate in questa relazione.

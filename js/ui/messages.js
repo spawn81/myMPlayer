@@ -1,4 +1,4 @@
-import { MAX_IMPORT_BYTES, MAX_PLAYLISTS, MAX_PLAYLIST_ITEMS, MAX_PLAYLIST_NAME_LENGTH, MAX_QUEUE_LENGTH } from '../config.js';
+import { MAX_FOLLOWED, MAX_IMPORT_BYTES, MAX_PLAYLISTS, MAX_PLAYLIST_ITEMS, MAX_PLAYLIST_NAME_LENGTH, MAX_QUEUE_LENGTH } from '../config.js';
 export const MESSAGES = Object.freeze({
   noKey: 'Per cercare serve una chiave API. Puoi comunque incollare un link YouTube.',
   quota: 'Le ricerche di oggi sono esaurite. Tornano disponibili intorno alle 09:00. Coda, playlist e link funzionano ancora.',
@@ -161,3 +161,37 @@ export function playlistCreatedAllMessage(playlistName, count, total) {
   if (count < total) return `Playlist ${where} creata con ${count} di ${total} brani: playlist piena.`;
   return `Playlist ${where} creata con ${trackCount(count)}.`;
 }
+/* ---------- podcast seguiti ---------- */
+export const FOLLOW_MESSAGES = Object.freeze({
+  storageFull: 'Spazio esaurito nel browser: non sono riuscito a salvare. Svuota la cache in Impostazioni e riprova.',
+  notSaved: 'Il browser non permette di salvare: i podcast che segui resteranno solo finché l’app è aperta.',
+  tooMany: `Puoi seguire al massimo ${MAX_FOLLOWED} podcast.`,
+  invalid: 'Non posso seguire questa serie.',
+  restored: 'Podcast ripristinato.',
+  following: (title) => `Ora segui ${quoted(title)}. La trovi in Libreria, Podcast.`,
+  unfollowed: (title) => `Non segui più ${quoted(title)}.`,
+});
+/** Motivo di un esito `{ ok: false }` dell'archivio dei seguiti -> testo. */
+export function followErrorMessage(reason) {
+  if (reason === 'storage-full') return FOLLOW_MESSAGES.storageFull;
+  if (reason === 'full') return FOLLOW_MESSAGES.tooMany;
+  return FOLLOW_MESSAGES.invalid;
+}
+export const SERIES_MESSAGES = Object.freeze({
+  noKeyBlock: 'Per vedere gli episodi serve una chiave API.',
+  noKeyHelp: 'I podcast che segui restano qui. Puoi sempre incollare un link YouTube.',
+  noKeyRefresh: 'Per aggiornare l’elenco serve una chiave API.',
+  quotaBlock: 'Le richieste di oggi sono esaurite. Tornano disponibili intorno alle 09:00.',
+  networkBlock: 'Non riesco a collegarmi.',
+  networkHelp: 'Controlla la connessione e riprova.',
+  offlineBlock: 'Sei offline.',
+  incomplete: 'Non sono riuscito a caricare tutta la serie. Vedi gli episodi caricati finora.',
+  gone: 'Questa serie non è più disponibile su YouTube.',
+  goneHelp: 'Puoi smettere di seguirla.',
+  empty: 'Questa serie non ha episodi riproducibili.',
+  allListened: 'Hai ascoltato tutti gli episodi.',
+  truncated: (max) => `Mostro i ${max} episodi più recenti tra quelli scaricati. La serie è più lunga: i più recenti potrebbero mancare.`,
+  costHint: 'Ogni richiesta usa 1 unità della quota giornaliera.',
+  refreshNoKey: 'Senza una chiave API non posso aggiornare l’elenco.',
+  refreshQuota: 'Aggiorna torna disponibile quando la quota si azzera.',
+});
