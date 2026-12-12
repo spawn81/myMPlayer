@@ -209,12 +209,12 @@ test('serializzazione e ripristino: roundtrip', () => {
   let { state } = create(createPlaylists(), 'Jazz', tracks);
   state = create(state, 'Vuota').state;
   const raw = JSON.parse(JSON.stringify(serializePlaylists(state)));
-  assert.equal(raw.v, 1);
+  assert.equal(raw.v, 2);
   assert.deepEqual(restorePlaylists(raw), state);
 });
 test('ripristino: contenitore corrotto dà uno stato vuoto', () => {
   const empty = { playlists: [] };
-  for (const bad of [null, undefined, 'x', 5, [], {}, { v: 2, playlists: [] }, { v: 1 }, { v: 1, playlists: 'no' }, { v: 1, playlists: {} }]) {
+  for (const bad of [null, undefined, 'x', 5, [], {}, { v: 3, playlists: [] }, { v: 0, playlists: [] }, { v: 1 }, { v: 1, playlists: 'no' }, { v: 1, playlists: {} }]) {
     assert.deepEqual(restorePlaylists(bad), empty);
   }
 });

@@ -1,10 +1,20 @@
 import {
+  MAX_IGNORED_COUNT,
+  MAX_IMPORTED_PLAYLIST_ITEMS,
   MAX_PLAYLISTS,
   MAX_PLAYLIST_ITEMS,
   MAX_PLAYLIST_NAME_LENGTH,
+  MAX_QUERY_LENGTH,
+  MAX_SPOTIFY_TEXT,
   MAX_TITLE_LENGTH,
+  MATCH_ALT_TEXT,
+  MATCH_RESULTS,
+  MATCH_STATES,
   PLAYLIST_ID_LOCAL_PATTERN,
+  PLAYLIST_STORAGE_MIN_VERSION,
   PLAYLIST_STORAGE_VERSION,
+  SPOTIFY_SOURCE,
+  SPOTIFY_UID_PATTERN,
 } from './config.js';
 import { normalizeKind, withKind } from './kind.js';
 import * as queueOps from './queue.js';
@@ -16,6 +26,11 @@ import { isValidVideoId } from './url.js';
  * brani nella coda gestita dal player.
  * Nomi: senza spazi in testa/coda e doppi, da 1 a MAX_PLAYLIST_NAME_LENGTH
  * caratteri; due playlist non possono avere lo stesso nome (confronto senza maiuscole).
+ *
+ * Playlist importate da Spotify: `source: 'spotify'` (fino a 500 brani) e `ignored: { local, episodes }`.
+ * I loro brani possono non avere ancora un video: `id` è null e il campo `spotify` porta
+ * { uid, album, state, searched, query, videoTitle, videoChannel, alternatives }. In quel caso `title` è il titolo di
+ * Spotify e `channel` l'artista. Un brano con video (anche da confermare) ha un `id` valido e funziona come ogni altro.
  */
 export function createPlaylists() {
   return { playlists: [] };
@@ -57,12 +72,69 @@ export function toPlaylistItem(item) {
   const title = cleanText(item.title, MAX_TITLE_LENGTH);
   return withKind({ id: item.id, title: title === '' ? item.id : title, channel: cleanText(item.channel, MAX_TITLE_LENGTH) }, item.kind);
 }
+/** Limite di brani di una playlist: 500 per quelle importate da Spotify, 200 per le altre (la coda resta a 200). */
+export function maxItemsOf(playlist) {
+  return isRecord(playlist) && playlist.source === SPOTIFY_SOURCE ? MAX_IMPORTED_PLAYLIST_ITEMS : MAX_PLAYLIST_ITEMS;
+}
+const hasSpotify = (item) => isRecord(item) && Object.hasOwn(item, 'spotify');
+function parseAlternative(raw) {
+  if (!isRecord(raw)) return null;
+  const id = own(raw, 'id');
+  if (!isValidVideoId(id)) return null;
+  const title = cleanText(own(raw, 'title'), MATCH_ALT_TEXT);
+  return { id, title: title === '' ? id : title, channel: cleanText(own(raw, 'channel'), MATCH_ALT_TEXT), live: own(raw, 'live') === true };
+}
+/**
+ * Campo `spotify` di un brano da dati non fidati. `rawId` è l'id del brano: senza id valido lo stato è sempre 'da-abbinare'
+ * (e con un id valido non può esserlo). Restituisce l'oggetto pulito (uid '' se mancante o non valido) o null se non è un oggetto.
+ */
+export function parseSpotifyMeta(raw, rawId) {
+  if (!isRecord(raw)) return null;
+  const hasVideo = isValidVideoId(rawId);
+  const uid = own(raw, 'uid');
+  let state = own(raw, 'state');
+  if (!MATCH_STATES.includes(state)) state = hasVideo ? 'abbinato' : 'da-abbinare';
+  if (!hasVideo) state = 'da-abbinare';
+  else if (state === 'da-abbinare') state = 'abbinato';
+  const rawAlternatives = own(raw, 'alternatives');
+  const alternatives = [];
+  if (Array.isArray(rawAlternatives)) {
+    for (const entry of rawAlternatives) {
+      if (alternatives.length >= MATCH_RESULTS) break;
+      const alt = parseAlternative(entry);
+      if (alt !== null && !alternatives.some((known) => known.id === alt.id)) alternatives.push(alt);
+    }
+  }
+  return {
+    uid: typeof uid === 'string' && SPOTIFY_UID_PATTERN.test(uid) ? uid : '',
+    album: cleanText(own(raw, 'album'), MAX_SPOTIFY_TEXT.album),
+    state,
+    searched: own(raw, 'searched') === true,
+    query: cleanText(own(raw, 'query'), MAX_QUERY_LENGTH),
+    videoTitle: hasVideo ? cleanText(own(raw, 'videoTitle'), MAX_TITLE_LENGTH) : '',
+    videoChannel: hasVideo ? cleanText(own(raw, 'videoChannel'), MAX_TITLE_LENGTH) : '',
+    alternatives,
+  };
+}
+/** Brano importato da Spotify da dati non fidati: titolo obbligatorio, id valido o null. */
+function parseSpotifyItem(raw) {
+  const title = own(raw, 'title');
+  const channel = own(raw, 'channel');
+  if (typeof title !== 'string' || (channel !== undefined && typeof channel !== 'string')) return null;
+  const cleanTitle = cleanText(title, MAX_SPOTIFY_TEXT.title);
+  if (cleanTitle === '') return null;
+  const meta = parseSpotifyMeta(own(raw, 'spotify'), own(raw, 'id'));
+  if (meta === null) return null;
+  return { id: meta.state === 'da-abbinare' ? null : own(raw, 'id'), title: cleanTitle, channel: cleanText(channel, MAX_SPOTIFY_TEXT.artist), spotify: meta };
+}
 /**
  * Brano da dati non fidati (file importato, localStorage): rigoroso.
- * L'id deve essere un id video, il titolo una stringa, il canale una stringa se presente. Altrimenti null.
+ * Un brano normale: l'id deve essere un id video, il titolo una stringa, il canale una stringa se presente.
+ * Un brano con campo `spotify`: titolo non vuoto e campo ricostruito (vedi parseSpotifyMeta). Altrimenti null.
  */
 export function parseStoredItem(raw) {
   if (!isRecord(raw)) return null;
+  if (Object.hasOwn(raw, 'spotify')) return parseSpotifyItem(raw);
   const id = own(raw, 'id');
   const title = own(raw, 'title');
   const channel = own(raw, 'channel');
@@ -71,6 +143,30 @@ export function parseStoredItem(raw) {
   if (channel !== undefined && typeof channel !== 'string') return null;
   const cleanTitle = cleanText(title, MAX_TITLE_LENGTH);
   return withKind({ id, title: cleanTitle === '' ? id : cleanTitle, channel: cleanText(channel, MAX_TITLE_LENGTH) }, kind);
+}
+/** Dà un `uid` unico a ogni brano di Spotify: i mancanti, non validi o ripetuti ne ricevono uno nuovo. */
+function ensureUids(items) {
+  const used = new Set();
+  const keep = new Set();
+  items.forEach((item, index) => {
+    if (!hasSpotify(item)) return;
+    const { uid } = item.spotify;
+    if (uid !== '' && !used.has(uid)) {
+      used.add(uid);
+      keep.add(index);
+    }
+  });
+  let counter = 0;
+  const fresh = () => {
+    let uid;
+    do {
+      counter += 1;
+      uid = `s${counter.toString(36)}`;
+    } while (used.has(uid));
+    used.add(uid);
+    return uid;
+  };
+  return items.map((item, index) => (hasSpotify(item) && !keep.has(index) ? { ...item, spotify: { ...item.spotify, uid: fresh() } } : item));
 }
 function parseItems(rawItems, max) {
   const seen = new Set();
@@ -82,21 +178,31 @@ function parseItems(rawItems, max) {
       break;
     }
     const item = parseStoredItem(rawItems[i]);
-    if (item === null || seen.has(item.id)) {
+    if (item === null || (!hasSpotify(item) && seen.has(item.id))) {
       discarded += 1;
     } else {
-      seen.add(item.id);
+      if (!hasSpotify(item)) seen.add(item.id);
       items.push(item);
     }
   }
-  return { items, discarded };
+  return { items: ensureUids(items), discarded };
+}
+function parseIgnored(raw) {
+  const count = (value) => (Number.isSafeInteger(value) && value >= 0 && value <= MAX_IGNORED_COUNT ? value : 0);
+  return isRecord(raw) ? { local: count(own(raw, 'local')), episodes: count(own(raw, 'episodes')) } : { local: 0, episodes: 0 };
+}
+/** Campi `source` e `ignored` di una playlist importata da Spotify (oggetto vuoto per le altre). */
+export function spotifyExtras(raw, items = []) {
+  const flagged = isRecord(raw) && own(raw, 'source') === SPOTIFY_SOURCE;
+  if (!flagged && !items.some(hasSpotify)) return {};
+  return { source: SPOTIFY_SOURCE, ignored: parseIgnored(isRecord(raw) ? own(raw, 'ignored') : undefined) };
 }
 /**
  * Ricostruisce una playlist da dati non fidati copiando solo i campi noti.
- * Risultato: { id (stringa valida o null), name, items, discardedItems } oppure null se
+ * Risultato: { id (stringa valida o null), name, items, discardedItems, source?, ignored? } oppure null se
  * il nome manca o non è una stringa, o `items` non è un array. Il nome lungo si tronca.
  */
-export function sanitizePlaylist(raw, max = MAX_PLAYLIST_ITEMS) {
+export function sanitizePlaylist(raw, max = null) {
   if (!isRecord(raw)) return null;
   const rawName = own(raw, 'name');
   const rawItems = own(raw, 'items');
@@ -105,8 +211,9 @@ export function sanitizePlaylist(raw, max = MAX_PLAYLIST_ITEMS) {
   if (name === '') return null;
   const rawId = own(raw, 'id');
   const id = typeof rawId === 'string' && PLAYLIST_ID_LOCAL_PATTERN.test(rawId) ? rawId : null;
-  const { items, discarded } = parseItems(rawItems, max);
-  return { id, name, items, discardedItems: discarded };
+  const limit = max ?? maxItemsOf({ source: own(raw, 'source') });
+  const { items, discarded } = parseItems(rawItems, limit);
+  return { id, name, items, discardedItems: discarded, ...spotifyExtras(raw, items) };
 }
 /* ---------- identificatori e nomi ---------- */
 export function generateId(random = Math.random, now = Date.now) {
@@ -149,17 +256,21 @@ export function validateName(state, name, exceptId = null) {
 /* ---------- creare, rinominare, eliminare ---------- */
 const withPlaylists = (playlists) => ({ playlists });
 const replaceAt = (state, id, playlist) => withPlaylists(state.playlists.map((entry) => (entry.id === id ? playlist : entry)));
+/** Brano già pulito (anche con campo `spotify`) o elemento di una coda/di un risultato -> brano di playlist, oppure null. */
+function toListItem(candidate) {
+  return hasSpotify(candidate) ? parseStoredItem(candidate) : toPlaylistItem(candidate);
+}
 function cleanItems(items, max = MAX_PLAYLIST_ITEMS) {
   const seen = new Set();
   const result = [];
   for (const candidate of items) {
-    const item = toPlaylistItem(candidate);
-    if (item === null || seen.has(item.id)) continue;
+    const item = toListItem(candidate);
+    if (item === null || (!hasSpotify(item) && seen.has(item.id))) continue;
     if (result.length >= max) break;
-    seen.add(item.id);
+    if (!hasSpotify(item)) seen.add(item.id);
     result.push(item);
   }
-  return result;
+  return ensureUids(result);
 }
 /**
  * Crea una playlist (opzionalmente con dei brani: senza duplicati, fino al limite).
@@ -219,7 +330,8 @@ function revalidate(base, candidates) {
     if (id === null) id = freshId({ playlists: base.concat(accepted) }, generateId);
     used.add(id);
     const rawItems = own(candidate, 'items');
-    accepted.push({ id, name: finalName, items: cleanItems(Array.isArray(rawItems) ? rawItems : []) });
+    const items = cleanItems(Array.isArray(rawItems) ? rawItems : [], maxItemsOf(spotifyExtras(candidate)));
+    accepted.push({ id, name: finalName, items, ...spotifyExtras(candidate, items) });
   }
   return { accepted, overflow, invalid };
 }
@@ -250,7 +362,7 @@ const withItems = (state, playlist, items) => replaceAt(state, playlist.id, { ..
 export function addTracks(state, id, tracks) {
   const playlist = getPlaylist(state, id);
   if (playlist === null) return { ok: false, reason: 'not-found' };
-  const result = queueOps.addItems(asList(playlist.items), tracks, MAX_PLAYLIST_ITEMS);
+  const result = queueOps.addItems(asList(playlist.items), tracks, maxItemsOf(playlist));
   const added = result.added.map(toPlaylistItem);
   if (added.length === 0) return { ok: true, state, added, duplicates: result.duplicates, rejected: result.rejected };
   return { ok: true, state: withItems(state, playlist, playlist.items.concat(added)), added, duplicates: result.duplicates, rejected: result.rejected };
@@ -291,23 +403,51 @@ export function setTrackKind(state, id, itemId, kind) {
   if (position < 0) return { ok: false, reason: 'position' };
   if (normalizeKind(playlist.items[position].kind) === normalizeKind(kind)) return { ok: true, state };
   const items = playlist.items.slice();
-  items[position] = withKind({ id: items[position].id, title: items[position].title, channel: items[position].channel }, kind);
+  const rest = { ...items[position] };
+  delete rest.kind;
+  items[position] = withKind(rest, kind);
   return { ok: true, state: withItems(state, playlist, items) };
 }
 /* ---------- salvataggio ---------- */
+/** Copia a mano i soli campi noti del campo `spotify`; `alternatives: false` omette le alternative salvate. */
+export function spotifyMetaToPlain(meta, { alternatives = true } = {}) {
+  return {
+    uid: meta.uid,
+    album: meta.album,
+    state: meta.state,
+    searched: meta.searched,
+    query: meta.query,
+    videoTitle: meta.videoTitle,
+    videoChannel: meta.videoChannel,
+    alternatives: alternatives ? meta.alternatives.map((alt) => ({ id: alt.id, title: alt.title, channel: alt.channel, live: alt.live })) : [],
+  };
+}
+/** Oggetto semplice di un brano, solo con i campi noti (per localStorage). */
+function itemToPlain(item) {
+  if (hasSpotify(item)) return { id: item.id, title: item.title, channel: item.channel, spotify: spotifyMetaToPlain(item.spotify) };
+  return withKind({ id: item.id, title: item.title, channel: item.channel }, item.kind);
+}
+/** Campi `source` e `ignored` di una playlist importata da Spotify, per salvarli (oggetto vuoto per le altre). */
+export function spotifyExtrasToPlain(playlist) {
+  if (playlist.source !== SPOTIFY_SOURCE) return {};
+  return { source: SPOTIFY_SOURCE, ignored: { local: playlist.ignored?.local ?? 0, episodes: playlist.ignored?.episodes ?? 0 } };
+}
 export function serializePlaylists(state) {
   return {
     v: PLAYLIST_STORAGE_VERSION,
     playlists: state.playlists.map((playlist) => ({
       id: playlist.id,
       name: playlist.name,
-      items: playlist.items.map((item) => withKind({ id: item.id, title: item.title, channel: item.channel }, item.kind)),
+      ...spotifyExtrasToPlain(playlist),
+      items: playlist.items.map(itemToPlain),
     })),
   };
 }
-/** Ricostruisce lo stato da dati letti da localStorage; qualsiasi anomalia nel contenitore dà uno stato vuoto, una playlist corrotta si scarta da sola. */
+/** Ricostruisce lo stato da dati letti da localStorage (versione 1 o 2); qualsiasi anomalia nel contenitore dà uno stato vuoto, una playlist corrotta si scarta da sola. */
 export function restorePlaylists(raw) {
-  if (!isRecord(raw) || own(raw, 'v') !== PLAYLIST_STORAGE_VERSION) return createPlaylists();
+  if (!isRecord(raw)) return createPlaylists();
+  const version = own(raw, 'v');
+  if (!Number.isInteger(version) || version < PLAYLIST_STORAGE_MIN_VERSION || version > PLAYLIST_STORAGE_VERSION) return createPlaylists();
   const list = own(raw, 'playlists');
   if (!Array.isArray(list)) return createPlaylists();
   const taken = new Set();
@@ -322,7 +462,7 @@ export function restorePlaylists(raw) {
     let id = clean.id;
     if (id === null || usedIds.has(id)) id = freshId({ playlists }, generateId);
     usedIds.add(id);
-    playlists.push({ id, name, items: clean.items });
+    playlists.push({ id, name, ...(clean.source === undefined ? {} : { source: clean.source, ignored: clean.ignored }), items: clean.items });
   }
   return withPlaylists(playlists);
 }

@@ -23,7 +23,7 @@ import { createPlayer } from './youtube-player.js';
 import { createFeedback } from './ui/toast.js';
 import { libraryRoute } from './ui/library-screen.js';
 import { formatTime } from './ui/dom.js';
-import { addResultMessage, MESSAGES, playAllMessage, queueFullMessage } from './ui/messages.js';
+import { addResultMessage, MESSAGES, playAllMessage, queueFullMessage, skippedSuffix } from './ui/messages.js';
 import { createMiniPlayer } from './ui/mini-player.js';
 import { createRouter } from './ui/router.js';
 import { searchRoute } from './ui/search-screen.js';
@@ -476,12 +476,16 @@ const ctx = {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
-  /** Aggiunge in fondo alla coda (senza duplicati, con limite). Restituisce l'esito di addItems. */
-  addToQueue(items) {
+  /**
+   * Aggiunge in fondo alla coda (senza duplicati, con limite). Restituisce l'esito di addItems.
+   * `skipped`: brani di una playlist importata che non hanno ancora un video (già tolti da `items`): si dicono nel toast.
+   */
+  addToQueue(items, { skipped = 0 } = {}) {
     markEpisodes(items);
     const result = queueOps.addItems(queue, items);
     if (result.added.length > 0) commit(result.queue);
-    if (items.length > 0) feedback.toast(addResultMessage(result, items[0]));
+    if (items.length > 0) feedback.toast(`${addResultMessage(result, items[0])}${skippedSuffix(skipped)}`);
+    else if (skipped > 0) feedback.toast(`Nessun brano ha ancora un video.${skippedSuffix(skipped)}`);
     return result;
   },
   /** Riproduce ora: mette il brano subito dopo quello corrente (o ci passa, se già in coda). */
@@ -507,18 +511,20 @@ const ctx = {
    * dell'elenco, senza duplicati, fino al limite) e avvia il primo. Se il primo è
    * già il brano in corso, non lo riavvia: la playlist si ricarica dallo stesso
    * secondo e con lo stesso stato (mode 'keep'). Una sola ricarica della playlist. Restituisce l'esito di insertManyAfterCurrent o null.
+   * `skipped`: brani senza video già tolti da `items` (playlist importate da Spotify): si dicono nel toast.
    */
-  playAll(items) {
+  playAll(items, { skipped = 0 } = {}) {
     if (!requirePlayer()) return null;
     markEpisodes(items);
     const result = queueOps.insertManyAfterCurrent(queue, items);
     if (result.startId === null) {
       if (result.total > 0) feedback.toast(queueFullMessage(MAX_QUEUE_LENGTH));
+      else if (skipped > 0) feedback.toast(`Nessun brano ha ancora un video.${skippedSuffix(skipped)}`);
       return null;
     }
     if (result.added.length === 0) playQueueAt(result.queue.index);
     else commit(result.queue, { mode: result.continuesCurrent ? 'keep' : 'play' });
-    feedback.toast(playAllMessage(result));
+    feedback.toast(`${playAllMessage(result)}${skippedSuffix(skipped)}`);
     return result;
   },
   /** Rimuove la voce in `index`. Restituisce { removed, ended } oppure null. */

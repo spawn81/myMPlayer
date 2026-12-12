@@ -5,10 +5,11 @@ import { el, uniqueId } from './dom.js';
  * attiva con Invio/Spazio; manual=false: la scheda si attiva col focus.
  * Il pannello controllato va creato dal chiamante con `panelId`.
  * `onReselect(id)`, facoltativo: tocco (o Invio/Spazio) sulla scheda già attiva, es. per tornare all'elenco da un dettaglio.
+ * Una scheda può avere `detail` (testo breve, es. un conteggio) che compare sotto il nome; `className` aggiunge classi al contenitore.
  */
-export function createTabs({ label, tabs, selected, manual, panelId, onSelect, onReselect }) {
+export function createTabs({ label, tabs, selected, manual, panelId, onSelect, onReselect, className = '' }) {
   const prefix = uniqueId('tab');
-  const list = el('div', { class: 'tabs', attrs: { role: 'tablist', 'aria-label': label } });
+  const list = el('div', { class: `tabs${className === '' ? '' : ` ${className}`}`, attrs: { role: 'tablist', 'aria-label': label } });
   const buttons = new Map();
   let current = selected;
 
@@ -36,11 +37,15 @@ export function createTabs({ label, tabs, selected, manual, panelId, onSelect, o
   }
 
   for (const tab of tabs) {
-    const button = el('button', {
-      class: 'tab',
-      text: tab.label,
-      attrs: { type: 'button', role: 'tab', id: `${prefix}-${tab.id}`, 'aria-controls': panelId },
-    });
+    const button = el(
+      'button',
+      {
+        class: 'tab',
+        text: tab.detail === undefined ? tab.label : undefined,
+        attrs: { type: 'button', role: 'tab', id: `${prefix}-${tab.id}`, 'aria-controls': panelId },
+      },
+      tab.detail === undefined ? [] : [el('span', { text: tab.label }), el('span', { class: 'tab__detail', text: tab.detail })],
+    );
     button.addEventListener('click', () => {
       if (tab.id === current) onReselect?.(tab.id);
       else choose(tab.id);

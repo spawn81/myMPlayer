@@ -2,7 +2,9 @@ import { PLAYLIST_ID_LOCAL_PATTERN } from '../config.js';
 import { isValidPlaylistId } from '../followed.js';
 import { el, uniqueId } from './dom.js';
 import { mountListened } from './listened-view.js';
+import { isMatchPlaylist } from '../playlist-match.js';
 import { mountPlaylistDetail } from './playlist-detail.js';
+import { mountMatchDetail } from './playlist-match-detail.js';
 import { mountPodcastDetail } from './podcast-detail.js';
 import { LIST_HASH, setListFocus } from './podcast-nav.js';
 import { mountPlaylists } from './playlists-view.js';
@@ -70,7 +72,7 @@ function mount(outlet, ctx) {
     if (seriesId !== null && ctx.followed.find(seriesId) !== null) return mountPodcastDetail(panel, ctx, seriesId, claimFocus);
     return mountListened(panel, ctx, claimFocus);
   }
-  if (playlistId !== null) return mountPlaylistDetail(panel, ctx, playlistId);
+  if (playlistId !== null) return isMatchPlaylist(ctx.playlists.find(playlistId)) ? mountMatchDetail(panel, ctx, playlistId, claimFocus) : mountPlaylistDetail(panel, ctx, playlistId);
   return mountPlaylists(panel, ctx);
 }
 export const libraryRoute = {

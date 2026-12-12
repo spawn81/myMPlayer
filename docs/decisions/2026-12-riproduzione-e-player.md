@@ -38,3 +38,14 @@ Data: dicembre 2026. Versione 1.0.0.
 - Contrasto minimo 5,19:1 (sul toast), sopra il 3:1 richiesto.
 - Dentro le card l'anello è interno: sui pulsanti pieni di viola diventa scuro (`--color-on-accent`, 8,33:1).
 - Il brief (§8) indica ancora il giallo: questa nota lo sostituisce.
+
+## Import da Spotify (v1.2.0)
+- Fonte: il file ufficiale "Scarica i tuoi dati" di Spotify (JSON). Non si usa l'API di Spotify, che per le app personali richiede Premium dal 2026. Il formato va ancora verificato su un file reale.
+- Ogni brano si abbina a un video YouTube con una ricerca (100 unità). L'abbinamento avviene a lotti avviati dall'utente, mai in automatico.
+- Si scartano i risultati con "live" come parola intera nel titolo, salvo che il brano Spotify sia già live.
+- Limiti:
+  - 500 brani per una playlist importata (200 per le altre, 200 in coda);
+  - 5 MB per file, fino a 20 file;
+  - in memoria si tengono solo i brani importabili, il resto si conta (S-SP-01).
+- Schema del backup alla versione 2: include i brani non abbinati (id `null` più il campo `spotify`). L'import accetta la v1 e la v2.
+- Un lotto si ferma anche se la playlist viene eliminata durante l'abbinamento (S-SP-02), per non consumare quota a vuoto.

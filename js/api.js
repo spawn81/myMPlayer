@@ -170,7 +170,7 @@ export function parseSeriesPage(json) {
 }
 export async function searchItems(key, kind, query) {
   const definition = SEARCH_KINDS[kind];
-  const params = { part: 'snippet', q: query, maxResults: String(SEARCH_MAX_RESULTS), ...definition.params };
+  const params = { part: 'snippet', q: query, maxResults: String(definition.maxResults ?? SEARCH_MAX_RESULTS), ...definition.params };
   return parseSearchResponse(await getJson(apiUrl('search', key, params)), kind);
 }
 

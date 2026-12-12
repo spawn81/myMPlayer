@@ -27,7 +27,7 @@ test('export: solo i campi previsti, nessuna chiave API né dati dell\'app', () 
   const data = buildExport(state.playlists, NOW);
   assert.deepEqual(Object.keys(data), ['app', 'version', 'exportedAt', 'playlists']);
   assert.equal(data.app, 'myMPlayer');
-  assert.equal(data.version, 1);
+  assert.equal(data.version, 2);
   assert.equal(data.exportedAt, NOW.toISOString());
   assert.deepEqual(data.playlists, [{ id: 'p1', name: 'Jazz', items: [{ id: A, title: 'T', channel: 'C', kind: 'video' }] }]);
   const text = serializeExport(state.playlists, NOW);
@@ -61,7 +61,9 @@ test('import: JSON valido ma non è un export di myMPlayer', () => {
   for (const text of bad) assert.deepEqual(parseImport(text), { ok: false, reason: 'not-export' }, text);
 });
 test('import: versione più recente', () => {
-  assert.deepEqual(parseImport(file([pl('x')], { version: 2 })), { ok: false, reason: 'newer-version' });
+  assert.deepEqual(parseImport(file([pl('x')], { version: 3 })), { ok: false, reason: 'newer-version' });
+  assert.equal(parseImport(file([pl('x')], { version: 1 })).ok, true);
+  assert.equal(parseImport(file([pl('x')], { version: 2 })).ok, true);
 });
 test('import: file troppo grande, misurato in byte', () => {
   const big = file([pl('x')], { padding: 'y'.repeat(MAX_IMPORT_BYTES) });
@@ -272,7 +274,7 @@ test('unione: conta i brani importati', () => {
 test('messaggi di import in italiano', () => {
   assert.equal(importErrorMessage('not-json'), 'File non valido: non è un export di myMPlayer.');
   assert.equal(importErrorMessage('not-export'), 'File non valido: non è un export di myMPlayer.');
-  assert.equal(importErrorMessage('too-large'), 'Il file supera 1 MB.');
+  assert.equal(importErrorMessage('too-large'), 'Il file supera 5 MB.');
   assert.match(importErrorMessage('newer-version'), /più recente/);
   assert.match(importErrorMessage('nothing-valid'), /nessuna|non contiene/i);
   assert.equal(importPreviewMessage({ playlists: 3, items: 41, discardedPlaylists: 0, discardedItems: 0 }), '3 playlist, 41 brani.');

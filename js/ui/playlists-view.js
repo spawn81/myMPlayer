@@ -1,10 +1,13 @@
 import { MAX_IMPORT_BYTES } from '../config.js';
 import { createLatest } from '../latest.js';
 import { exportFileName, parseImport, planImport, serializeExport } from '../playlist-io.js';
+import { countStates, isMatchPlaylist } from '../playlist-match.js';
 import { downloadText } from './download.js';
 import { el, icon, iconButton, uniqueId } from './dom.js';
+import { listRowLabel, listStatus, SPOTIFY_TEXT } from './match-messages.js';
 import { importErrorMessage, importPreviewMessage, importReplaceConfirmMessage, importReplaceResultMessage, importResultMessage, nameErrorMessage, PLAYLIST_MESSAGES, playlistCount, quoted, trackCount } from './messages.js';
 import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, offerUndo, reportSave, showFieldError } from './playlist-forms.js';
+import { createSpotifyImport } from './spotify-import-view.js';
 /**
  * Elenco delle playlist (Libreria > Playlist): crea, rinomina, elimina con conferma
  * in linea e Annulla, esporta e importa JSON. Restituisce la funzione che toglie gli ascoltatori.
@@ -29,19 +32,20 @@ export function mountPlaylists(container, ctx) {
   });
   const fileError = el('p', { class: 'field-error', attrs: { id: `${fileId}-error` } });
   const importSlot = el('div');
+  const spotify = createSpotifyImport(ctx);
   const backup = el('section', { class: 'group', attrs: { 'aria-labelledby': `${fileId}-title` } }, [
     el('h2', { class: 'group__title', text: 'Backup', attrs: { id: `${fileId}-title` } }),
     el('div', { class: 'card' }, [
       el('div', { class: 'backup-row' }, [el('p', { text: 'Esporta tutte le playlist in un file.' }), el('div', { class: 'button-row' }, [exportButton])]),
       el('div', { class: 'backup-row' }, [
-        el('label', { class: 'label', text: 'Importa da file', attrs: { for: fileId } }),
+        el('label', { class: 'label', text: SPOTIFY_TEXT.backupLabel, attrs: { for: fileId } }),
         fileInput,
         fileError,
         importSlot,
       ]),
     ]),
   ]);
-  container.replaceChildren(el('section', { class: 'group' }, [head, count, createSlot, listSlot]), backup);
+  container.replaceChildren(el('section', { class: 'group' }, [head, count, createSlot, listSlot]), spotify.element, backup);
   /* ---------- aiuti ---------- */
   function focusAfterPaint() {
     if (wantFocus === null) return;
@@ -141,10 +145,22 @@ export function mountPlaylists(container, ctx) {
       return li;
     }
     const cover = el('span', { class: 'row__cover row__cover--icon' }, [icon('playlist')]);
-    const text = el('span', { class: 'row__text' }, [el('span', { class: 'row__title', text: playlist.name }), el('span', { class: 'row__meta', text: trackCount(playlist.items.length) })]);
+    const lines = [el('span', { class: 'row__title', text: playlist.name }), el('span', { class: 'row__meta', text: trackCount(playlist.items.length) })];
+    let label = `Apri ${quoted(playlist.name)}, ${trackCount(playlist.items.length)}`;
+    if (isMatchPlaylist(playlist)) {
+      const counts = countStates(playlist.items);
+      const status = listStatus(counts);
+      lines.push(
+        status === null
+          ? el('span', { class: 'row__flag row__flag--ok' }, [icon('check'), el('span', { text: 'Tutti abbinati' })])
+          : el('span', { class: 'row__count', text: status }),
+      );
+      label = listRowLabel(playlist.name, playlist.items.length, counts);
+    }
+    const text = el('span', { class: 'row__text' }, lines);
     const open = el('a', {
       class: 'row__main',
-      attrs: { href: `#/libreria/playlist/${playlist.id}`, 'aria-label': `Apri ${quoted(playlist.name)}, ${trackCount(playlist.items.length)}`, 'data-focus': `${playlist.id}:open` },
+      attrs: { href: `#/libreria/playlist/${playlist.id}`, 'aria-label': label, 'data-focus': `${playlist.id}:open` },
     }, [cover, text]);
     const menu = iconButton('more', `Azioni per ${quoted(playlist.name)}`, `${playlist.id}:menu`, 'menu');
     menu.setAttribute('aria-expanded', String(ui.menu === playlist.id));
@@ -339,6 +355,7 @@ export function mountPlaylists(container, ctx) {
   });
   return () => {
     selection.cancel();
+    spotify.destroy();
     stop();
   };
 }

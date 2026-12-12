@@ -1,10 +1,9 @@
 import { isEpisode } from '../kind.js';
-import { exportFileName, serializeExport } from '../playlist-io.js';
 import { thumbnailUrl } from '../url.js';
-import { downloadText } from './download.js';
 import { el, icon, iconButton } from './dom.js';
 import { nameErrorMessage, PLAYLIST_MESSAGES, quoted, trackCount } from './messages.js';
-import { createDeleteConfirm, createNameForm, deletePlaylistWithUndo, removeTrackWithUndo, reportSave } from './playlist-forms.js';
+import { removeTrackWithUndo, reportSave } from './playlist-forms.js';
+import { createManageGroup } from './playlist-manage.js';
 const LIST_HASH = '#/libreria/playlist';
 /**
  * Dettaglio di una playlist: Riproduci tutti, Aggiungi tutto in coda, elenco con Rimuovi e Riordina,
@@ -78,75 +77,23 @@ export function mountPlaylistDetail(container, ctx, id) {
     row.append(play, remove);
     return row;
   }
-  function manageGroup(playlist) {
-    const rename = el('button', { class: 'btn', text: 'Rinomina', attrs: { type: 'button', 'aria-expanded': String(renaming), 'data-focus': 'rename' } });
-    const exportOne = el('button', { class: 'btn', text: 'Esporta (JSON)', attrs: { type: 'button', 'aria-label': `Esporta ${quoted(playlist.name)} in un file JSON`, 'data-focus': 'export' } });
-    const remove = el('button', { class: 'btn btn--danger', text: 'Elimina', attrs: { type: 'button', 'aria-label': `Elimina ${quoted(playlist.name)}`, 'data-focus': 'delete' } });
-    rename.disabled = deleting;
-    remove.disabled = renaming || deleting;
-    rename.addEventListener('click', () => {
-      renaming = !renaming;
-      wantFocus = renaming ? 'name-input' : 'rename';
-      paint(true);
+  const manageGroup = (playlist) =>
+    createManageGroup({
+      ctx,
+      id,
+      playlist,
+      renaming,
+      deleting,
+      set(patch) {
+        if ('renaming' in patch) renaming = patch.renaming;
+        if ('deleting' in patch) deleting = patch.deleting;
+        if ('focus' in patch) wantFocus = patch.focus;
+      },
+      repaint: () => paint(true),
+      leave: () => {
+        leaving = true;
+      },
     });
-    exportOne.addEventListener('click', () => {
-      const current = store.find(id);
-      if (current === null) return;
-      if (downloadText(exportFileName(new Date(), current.name), serializeExport([current]))) ctx.toast(`Esportata la playlist ${quoted(current.name)}.`);
-      else ctx.toast(PLAYLIST_MESSAGES.exportFailed, { urgent: true });
-    });
-    remove.addEventListener('click', () => {
-      deleting = true;
-      wantFocus = 'cancel-delete';
-      paint(true);
-    });
-    const children = [el('h2', { class: 'group__title', text: 'Gestisci playlist' }), el('div', { class: 'button-row' }, [rename, exportOne, remove])];
-    if (renaming) {
-      children.push(
-        createNameForm({
-          label: `Nuovo nome per ${quoted(playlist.name)}`,
-          submitLabel: 'Salva',
-          value: playlist.name,
-          onSubmit(name) {
-            const result = store.rename(id, name);
-            if (!result.ok) return result;
-            renaming = false;
-            wantFocus = 'rename';
-            ctx.announce(`Playlist rinominata in ${quoted(result.playlist.name)}.`);
-            reportSave(ctx, result);
-            paint(true);
-            return result;
-          },
-          onCancel() {
-            renaming = false;
-            wantFocus = 'rename';
-            paint(true);
-          },
-        }).element,
-      );
-    }
-    if (deleting) {
-      children.push(
-        el('div', { class: 'panel panel--raised' }, [
-          createDeleteConfirm({
-            name: playlist.name,
-            onCancel() {
-              deleting = false;
-              wantFocus = 'delete';
-              ctx.announce('Operazione annullata');
-              paint(true);
-            },
-            onConfirm() {
-              leaving = true;
-              deletePlaylistWithUndo(ctx, id);
-              location.hash = LIST_HASH;
-            },
-          }),
-        ]),
-      );
-    }
-    return el('section', { class: 'group' }, children);
-  }
   function paint(force = false) {
     if (leaving) return;
     const playlist = store.find(id);

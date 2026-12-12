@@ -36,6 +36,8 @@ export function addResultMessage(result, first) {
   return `${parts.join(', ')}.`;
 }
 
+/** Coda finale di un messaggio quando alcuni brani di una playlist non hanno ancora un video: " 60 senza video, saltati." */
+export const skippedSuffix = (n) => (n > 0 ? ` ${n} senza video, saltati.` : '');
 /** Esito di insertManyAfterCurrent -> testo per toast ("Riproduci tutti"). */
 export function playAllMessage(result) {
   const { added, duplicates, rejected, total, continuesCurrent } = result;
@@ -99,6 +101,8 @@ export function importErrorMessage(reason) {
   switch (reason) {
     case 'too-large':
       return `Il file supera ${Math.round(MAX_IMPORT_BYTES / (1024 * 1024))} MB.`;
+    case 'spotify-file':
+      return 'Questo è un file di Spotify. Usa «Importa da Spotify» qui sopra.';
     case 'newer-version':
       return 'Il file viene da una versione più recente di myMPlayer: aggiorna l’app per importarlo.';
     case 'nothing-valid':

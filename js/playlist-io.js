@@ -9,11 +9,14 @@ import {
   PLAYLIST_ID_LOCAL_PATTERN,
 } from './config.js';
 import { normalizeKind } from './kind.js';
-import { cleanText, generateId, isRecord, nameKey, own, sanitizePlaylist, uniqueName } from './playlists.js';
+import { cleanText, generateId, isRecord, nameKey, own, sanitizePlaylist, spotifyExtrasToPlain, spotifyMetaToPlain, uniqueName } from './playlists.js';
+import { looksLikeSpotifyData } from './spotify-import.js';
 /**
  * Esportazione e importazione delle playlist in JSON, funzioni pure.
  * Il file esportato contiene solo { app, version, exportedAt, playlists }: mai la chiave API,
- * la cache o le impostazioni. Il file importato non è fidato: si legge solo ciò che è nella
+ * la cache o le impostazioni. Versione 2: i brani importati da Spotify non ancora abbinati si esportano con
+ * titolo, artista (`channel`), album e stato (campo `spotify`, senza id video); le alternative salvate solo per i brani
+ * non ancora confermati. La versione 1 si importa ancora. Il file importato non è fidato: si legge solo ciò che è nella
  * lista dei campi noti, e si ricostruiscono oggetti nuovi (nulla del file viene copiato così com'è).
  */
 const BOM = '\uFEFF';
@@ -39,6 +42,11 @@ export function exportFileName(date, playlistName = '') {
   const part = slug(playlistName);
   return `${EXPORT_FILE_PREFIX}${part === '' ? '' : `-${part}`}-${dateStamp(date)}.json`;
 }
+/** Brano nel file di export: i brani con campo `spotify` portano anche stato e (se non confermati) alternative. */
+function exportItem(item) {
+  if (item.spotify === undefined) return { id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) };
+  return { id: item.id, title: item.title, channel: item.channel, spotify: spotifyMetaToPlain(item.spotify, { alternatives: item.spotify.state !== 'abbinato' }) };
+}
 /** Oggetto da esportare per le playlist date. */
 export function buildExport(playlists, date = new Date()) {
   return {
@@ -48,7 +56,8 @@ export function buildExport(playlists, date = new Date()) {
     playlists: playlists.map((playlist) => ({
       id: playlist.id,
       name: playlist.name,
-      items: playlist.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) })),
+      ...spotifyExtrasToPlain(playlist),
+      items: playlist.items.map(exportItem),
     })),
   };
 }
@@ -64,7 +73,7 @@ function fail(reason) {
  * Legge e valida il testo di un file di export. Nessun dato viene eseguito o fidato.
  * Esito:
  *   { ok: true, playlists: [{ name, items }], stats: { playlists, items, discardedPlaylists, discardedItems } }
- *   { ok: false, reason: 'too-large' | 'not-json' | 'not-export' | 'newer-version' | 'nothing-valid' }
+ *   { ok: false, reason: 'too-large' | 'not-json' | 'not-export' | 'spotify-file' | 'newer-version' | 'nothing-valid' }
  * I nomi lunghi si troncano; playlist senza nome valido o senza elenco di brani, e brani non validi
  * o ripetuti, si scartano e si contano. Il numero di playlist e di brani per playlist è limitato.
  */
@@ -77,6 +86,7 @@ export function parseImport(text, { maxBytes = MAX_IMPORT_BYTES } = {}) {
   } catch {
     return fail('not-json');
   }
+  if (looksLikeSpotifyData(data)) return fail('spotify-file');
   if (!isRecord(data) || own(data, 'app') !== EXPORT_APP_NAME) return fail('not-export');
   const version = own(data, 'version');
   const list = own(data, 'playlists');
@@ -97,7 +107,7 @@ export function parseImport(text, { maxBytes = MAX_IMPORT_BYTES } = {}) {
       discardedItems += countItems(list[i]);
     } else {
       discardedItems += clean.discardedItems;
-      playlists.push({ name: clean.name, items: clean.items });
+      playlists.push({ name: clean.name, items: clean.items, ...(clean.source === undefined ? {} : { source: clean.source, ignored: clean.ignored }) });
     }
   }
   if (playlists.length === 0) return fail('nothing-valid');
@@ -143,10 +153,15 @@ export function planImport(existing, imported, { mode = 'merge', makeId = genera
     taken.add(nameKey(name));
     const id = newId(used, makeId);
     used.add(id);
-    playlists.push({ id, name, items: entry.items.map((item) => ({ id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) })) });
+    playlists.push({ id, name, ...spotifyExtrasToPlain(entry), items: entry.items.map(planItem) });
   }
   const items = playlists.reduce((sum, playlist) => sum + playlist.items.length, 0);
   return { playlists, added: playlists.length, renamed, skipped, overflow, items, replaced: mode === 'replace' ? existing.playlists.length : 0 };
+}
+/** Brano pronto per essere unito: i brani con campo `spotify` si ricopiano campo per campo (alternative comprese). */
+function planItem(item) {
+  if (item.spotify === undefined) return { id: item.id, title: item.title, channel: item.channel, kind: normalizeKind(item.kind) };
+  return { id: item.id, title: item.title, channel: item.channel, spotify: spotifyMetaToPlain(item.spotify) };
 }
 function newId(used, makeId) {
   for (let attempt = 0; attempt < 20; attempt += 1) {

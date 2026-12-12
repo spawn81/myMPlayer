@@ -185,9 +185,10 @@ Posizione: il modulo del link sta **in alto sotto il campo di ricerca** se la sc
 **Playlist**
 - "Nuova playlist" apre un modulo in linea: label "Nome", max 60 caratteri, "Crea" / "Annulla". Errori: vuoto, già esistente.
 - Elenco: nome, "N brani", pulsante "Azioni" (in linea): **Rinomina** (la riga diventa un campo con "Salva" / "Annulla", focus nel campo), **Elimina** (la riga diventa "Eliminare «Nome»? [Elimina] [Annulla]", focus su "Annulla"; dopo l'eliminazione toast con Annulla per 8 s).
-- Dettaglio (`#/libreria/playlist/<id>`): "‹ Playlist", titolo, "Riproduci" (accento), "Aggiungi tutto in coda", elenco brani con "Rimuovi" e riordino con lo stesso componente della Coda.
+- Dettaglio (`#/libreria/playlist/<id>`; per le playlist importate da Spotify con brani non abbinati vale anche §6.6.B): "‹ Playlist", titolo, "Riproduci" (accento), "Aggiungi tutto in coda", elenco brani con "Rimuovi" e riordino con lo stesso componente della Coda.
 - **Esporta / Importa** in fondo: "Esporta (JSON)" scarica `myMPlayer-playlist-AAAA-MM-GG.json` (`Blob` + `a[download]`); "Importa da file" con `<input type="file" accept="application/json,.json">` con etichetta visibile. Dopo la scelta del file, riepilogo in linea ("3 playlist, 41 brani. [Unisci] [Annulla]"). Assunzione: **solo Unisci** (nomi uguali diventano "Nome (2)"); niente "Sostituisci tutto" nella v1. Validazione del file lato client (dimensione max 1 MB, schema, ID da 11 caratteri, nessun HTML interpretato).
 - Vuoto: "Non hai ancora playlist." + "Crea la prima".
+- **Importa da Spotify** (gruppo tra l'elenco e Backup), stato dei brani "da abbinare / da confermare / abbinati", abbinamento a lotti e dettaglio di una playlist importata: vedi §6.6. Il campo "Importa da file" di Backup si rinomina "Importa un backup di myMPlayer".
 
 **Podcast** (ex "Ascoltati", `#/libreria/podcast`)
 - Tre gruppi: **Seguiti**, **In corso**, **Finiti**. In corso e Finiti sono quelli di prima: episodi con stato testuale "Ascoltato" o "In corso · 12:30 di 45:10" (con barretta sottile 3 px che non è l'unico indicatore) e azioni in linea "Riprendi", "Segna come non ascoltato".
@@ -307,6 +308,193 @@ Sezioni con `<h2>`:
 2. **Quota (stima)**: due righe con etichetta, `n / tetto`, barra 6 px (`<meter>` o `role="progressbar"` con testo equivalente) e testo di stato ("Disponibile", "Quasi esaurita" ≥ 90%, "Esaurita"). Nota: "Stima locale. Si azzera a mezzanotte del Pacifico, circa le 09:00 in Italia." Se è arrivato un 403 `quotaExceeded`, mostra "Esaurita (segnalata da YouTube)" anche se la stima è più bassa.
 3. **Cache**: "N risultati salvati (≈ X KB)" + "Svuota cache" (azione reversibile: nessuna conferma, toast "Cache svuotata"). La cache non contiene playlist, coda né chiave.
 4. **Informazioni**: versione e nota "Per ascoltare a schermo spento tieni il player in riproduzione prima di bloccare il telefono."
+
+### 6.6 Import da Spotify (Libreria > Playlist, dettaglio di una playlist importata)
+
+Direzione approvata dall'utente (nessun mockup: solo questo brief). Nessun token e nessun colore nuovo: classi nuove con i token esistenti (regole in "Regole CSS" qui sotto). Nessuna finestra modale: tutto in linea nello scroll di `.screen`, mai sopra l'iframe. L'anello di focus è quello in uso (viola, vedi `docs/decisions/2026-12-riproduzione-e-player.md`): questa sezione non lo ridefinisce.
+
+**Decisioni dell'utente (non in discussione):** import dal file ufficiale "Scarica i tuoi dati" (più file selezionabili) accanto a "Importa da file" esistente; una playlist dell'app per ogni playlist Spotify, con brani "da abbinare" (titolo + artista, senza video); stessa gestione dei nomi duplicati ("Nome (2)") e stesso Annulla dell'import esistente; abbinamento a lotti con "Abbina i prossimi N brani" (N fisso: 10, 25, 50), 1 ricerca per brano, mai automatico all'apertura, si ferma a quota esaurita; primo risultato adatto = "Da confermare" (si riproduce comunque); alternative dalla stessa ricerca (salvate), "Cerca di nuovo" (1 ricerca), "Incolla un link"; filtro "live" con eccezione per i brani Spotify live e scelta tra gli scartati se nessuno passa; i brani "Da abbinare" non entrano in coda.
+
+**Stati di un brano** (tre, sempre scritti in testo, mai solo colore o icona):
+
+| Stato | Ha un video? | Si riproduce? | Segno nella riga |
+|---|---|---|---|
+| **Da abbinare** | no | no | `.row__flag` (warning) icona alert + "Da abbinare" e, sotto, il motivo (tabella sotto) |
+| **Da confermare** | sì (scelto dall'app) | sì | `.row__flag` (warning) icona alert + "Da confermare" |
+| **Abbinato** | sì (confermato o scelto dall'utente: alternativa o link) | sì | `.row__flag--ok` icona check + "Abbinato" |
+
+Motivo di un "Da abbinare" (riga `.row__meta`, secondaria):
+
+| Situazione | Testo |
+|---|---|
+| Mai cercato | "Non ancora cercato" |
+| Cercato, nessun risultato | "Nessun risultato su YouTube" |
+| Cercato, tutti i risultati erano live | "Trovati solo video live (3)" |
+
+Un brano cercato senza esito **non rientra nel lotto successivo**: il lotto prende solo i "mai cercati", altrimenti rispenderebbe la quota sulla stessa ricerca. Si riprova solo a mano con "Cerca di nuovo".
+
+#### A. Ingresso: Libreria > Playlist
+
+Nuovo gruppo **"Importa da Spotify"**, tra "Le tue playlist" e "Backup" (titolo `h2.group__title` fuori, `.panel` sotto). Motivo: è un compito diverso dal backup; messo dentro "Backup" si confonderebbe con l'import dei file dell'app. Ordine DOM = visivo:
+
+1. `<p>` "Porta qui le tue playlist di Spotify dal file «Scarica i tuoi dati». I brani restano «da abbinare» finché non hanno un video YouTube."
+2. `<details>` nativo, sommario "Come ottengo il file?" (48 px): "Su spotify.com, Account, Privacy, «Scarica i tuoi dati». Chiedi i «Dati dell'account». Spotify te li manda per email e può volerci qualche giorno. Nello zip cerca i file che iniziano con «Playlist» (Playlist1.json…)." *(passaggi da verificare, vedi Non verificato)*.
+3. `<label>` visibile "File delle playlist" + `<input type="file" multiple accept="application/json,.json" class="field field--file">` (stesso stile del campo esistente), `aria-describedby` all'errore.
+4. Slot errore (`.field-error`, icona + testo `--color-danger`) e slot riepilogo (sotto).
+5. `.hint` di privacy: "Il file resta su questo telefono. A YouTube arrivano solo titolo e artista di ogni brano, quando li abbini."
+
+Di conseguenza il campo esistente in Backup si rinomina **"Importa un backup di myMPlayer"** (era "Importa da file") per non confondere i due ingressi. Se si sceglie un file Spotify nel campo del backup, l'errore dice "Questo è un file di Spotify. Usa «Importa da Spotify» qui sopra."; se si sceglie un backup dell'app nel campo Spotify: "Questo è un backup di myMPlayer. Usa «Importa un backup di myMPlayer» qui sotto."
+
+**Riepilogo dopo la scelta dei file** (in linea, `.row__confirm` su `--color-surface-2`, `role="group"` `aria-label="Riepilogo importazione da Spotify"`, nessun contatto con la rete):
+
+- Riga principale: "2 file letti: 5 playlist, 412 brani da abbinare."
+- Righe secondarie (solo se > 0, una per riga): "Ignorati: 6 brani locali e 3 episodi di podcast." / "1 playlist vuota non importata." / "I nomi uguali a playlist che hai già diventano «Nome (2)»."
+- File scartati: elenco `<ul>` "«Playlist3.json»: <motivo>" (motivi in "Stati"), il resto si importa comunque.
+- Pulsanti in `.button-row`: **"Importa"** (primario) e **"Annulla"**. Con zero brani importabili non c'è "Importa": solo il testo "Nei file non ci sono brani da importare." e "Annulla".
+- Focus su "Importa" (come "Unisci" oggi). Annuncio: "5 playlist, 412 brani da abbinare. Importa o Annulla". Annulla: svuota il riepilogo, annuncio "Importazione annullata", focus sul campo file.
+- Dopo "Importa": toast `role="status"` "Importate 5 playlist da Spotify: 412 brani da abbinare. [Annulla]" (8 s, in pausa col focus; Annulla toglie le playlist appena create, come l'Annulla dell'import esistente). Focus sul campo file. Le righe nuove compaiono nell'elenco "Le tue playlist".
+- Se qualche playlist supera i limiti dell'app (200 brani, 50 playlist): riga "Oltre i limiti dell'app: 31 brani di «Nome» non importati." Vedi Domande aperte 14.
+
+**Riga di una playlist importata nell'elenco** (stesso `.row` di §8.5, più una riga di stato come nei Seguiti di §6.4):
+
+| Situazione | Meta (secondaria) | Stato (`.row__count`, `--color-text`) |
+|---|---|---|
+| Ci sono brani non abbinati | "100 brani" | "8 da confermare · 60 da abbinare" (omette i zeri) |
+| Tutti abbinati | "100 brani · 5 h 12 min" | `.row__flag--ok` check "Tutti abbinati" |
+| Nessun brano abbinato | "100 brani" | "100 da abbinare" |
+
+La durata si mostra solo quando tutti hanno un video (prima non è nota). `aria-label` della riga: "Apri «Nome». 100 brani. 8 da confermare, 60 da abbinare".
+
+#### B. Dettaglio di una playlist importata (`#/libreria/playlist/<id>`)
+
+Stessa rotta del dettaglio di §8.5: una playlist con almeno un brano "da abbinare" o "da confermare" aggiunge i blocchi seguenti. Una playlist importata già tutta abbinata si comporta come una normale (il pannello Abbinamento mostra solo "Tutti i brani hanno un video."). Ordine DOM = visivo:
+
+1. `‹ Playlist` (come oggi).
+2. `<h2 class="detail-title" tabindex="-1">` nome (il focus arriva qui all'apertura).
+3. `.hint` stato complessivo, frase unica (zeri omessi): **"32 abbinati, 8 da confermare, 60 da abbinare"**. Sotto, `.hint` "Importata da Spotify · 100 brani". Se nel file erano stati ignorati dei brani: `.hint` "Ignorati dal file: 2 brani locali, 1 episodio." (il frontend salva il conteggio per playlist). Sopra la frase una `.meter` (`aria-hidden`, la frase è l'equivalente testuale) con riempimento = brani abbinati / totale. Traccia sotto 3:1 come la quota (già dichiarato in Domande aperte 5).
+4. `.button-row`: **"Riproduci tutti"** (primario) e **"Aggiungi tutto in coda"**, solo sui brani con video (abbinati e da confermare, nell'ordine della playlist). Etichetta accessibile: "Riproduci i 40 brani con video di «Nome»". Dopo il tocco, un solo annuncio (toast `role="status"`): "In riproduzione «Titolo». 40 brani in coda. 60 senza video, saltati." / "40 brani aggiunti in coda. 60 senza video, saltati." Con 0 brani con video: `aria-disabled`, testo "Nessun brano ha ancora un video. Abbinali qui sotto." (via `aria-describedby`, non solo toast).
+5. **Gruppo "Abbinamento"** (`h2.group__title` fuori, `.panel` sotto), vedi C.
+6. **Filtro per stato** (`.tabs`, tablist con attivazione automatica come i segmenti di Libreria), tre voci con il conteggio su una seconda riga: **Da confermare · Da abbinare · Abbinati**. Al posto di tre gruppi impilati, perché con 100 brani il gruppo più lungo spingerebbe gli altri fuori schermo. Etichetta di ogni voce: nome sopra, numero sotto (13 px); a 320 px o con testo al 200% il nome può andare a capo (altezza minima 48, non fissa). Voce iniziale: la prima non vuota in quest'ordine (Da confermare, Da abbinare, Abbinati); la scelta resta finché si è nella playlist (non è nella URL). Voce selezionata: stile `.tab[aria-selected]` esistente. Sotto, `role="tabpanel"` `aria-labelledby` la voce, con la card di righe (`ol.rows.card`) in ordine di playlist. Cambio voce: annuncio "Da abbinare, 60 brani".
+   - Pannello vuoto: `.block` "Nessun brano da confermare." / "Nessun brano da abbinare." / "Nessun brano abbinato ancora."
+   - **Riordina** non c'è in una playlist con brani non abbinati (l'ordine mostrato è filtrato); il pulsante compare quando tutti sono abbinati. "Rimuovi" sta nel pannello ⋯.
+7. **"Gestisci playlist"** invariato (Rinomina, Esporta, Elimina). L'export dei brani non abbinati: vedi Domande aperte 15.
+
+#### C. Pannello "Abbinamento" (il lotto)
+
+`.panel` con, in ordine:
+
+1. **Quota**, `.hint`: "Oggi: 37 ricerche su 100 (stima). Ne restano 63. Ogni brano usa 1 ricerca, in comune con Cerca." Il numero viene dal contatore locale esistente (§6.5). Dopo un 403 `quotaExceeded` il testo diventa "Le ricerche di oggi sono esaurite (segnalato da YouTube)".
+2. **Quanti brani**: `<fieldset>` con `<legend>` "Quanti brani abbinare" e tre radio nativi **10 · 25 · 50**, resi come segmenti (stesso aspetto di `.tab`, min 48×48, `.choice`), freccia sposta e seleziona (comportamento nativo dei radio). Predefinito 10 a ogni apertura. Valore non ricordato.
+3. **Pulsante primario** (un solo primario nel gruppo), testo visibile: **"Abbina i prossimi 25 brani (25 ricerche)"**. Sotto, `.hint` collegato con `aria-describedby`: "Dopo questo lotto te ne restano 38 oggi (stima). Brani mai cercati: 58."
+   - N effettivo = minimo tra il valore scelto, i brani mai cercati e le ricerche rimaste. Se è minore, il testo lo dice: "Abbina i prossimi 8 brani (8 ricerche)" e l'hint "Oggi ne restano solo 8: il lotto si ferma lì." / "Restano solo 8 brani da cercare."
+   - Etichetta accessibile: "Abbina i prossimi 25 brani di «Nome». Usa 25 delle 63 ricerche rimaste oggi."
+   - Il pulsante ha `aria-disabled="true"` con motivo visibile e associato (non solo grigio) quando: nessuna chiave, quota a 0, nessun brano mai cercato, offline.
+4. **Durante il lotto** (stesso nodo pulsante, che resta con il focus, cambia testo in **"Ferma"** e diventa secondario; i radio passano in `aria-disabled`): `.hint` visibile "Abbino i brani… 7 di 25" e `.meter` (`aria-hidden`) sul lotto; conteggi in testa (§B.3) aggiornati a ogni brano. Le richieste vanno **una alla volta**. Il testo di avanzamento non è live; la live region `.sr-live` annuncia solo: all'inizio "Abbinamento avviato, 25 brani", ogni 5 brani "10 di 25", alla fine l'esito. Il pannello dice "Puoi fermare quando vuoi: i brani già abbinati restano. Tieni l'app aperta e lo schermo acceso finché finisce." La **riga dei brani si ridisegna solo a fine lotto**, per non spostare il focus né le righe sotto il dito.
+   - "Ferma": termina dopo la richiesta in corso. Uscire dalla schermata, chiudere l'app o mettere in background ferma il lotto allo stesso modo; nulla riprende da solo e ogni brano già cercato è salvato subito.
+5. **Esito** (resta nel pannello finché non si avvia un altro lotto o si lascia la playlist): `.hint` "Ultimo lotto: 25 brani cercati. 21 da confermare, 4 senza risultato adatto." Live: "Fatto. 21 da confermare, 4 da abbinare. Ricerche di oggi: 62 su 100 (stima)".
+
+**Stati del pannello e del lotto**
+
+| Stato | Presentazione | Microcopy |
+|---|---|---|
+| Nessuna chiave API | Il pannello diventa `.block`: sparisce il pulsante Abbina, c'è il primario "Vai a Impostazioni". L'import e "Incolla un link" funzionano | "Per abbinare i brani serve una chiave API." / aiuto "Puoi comunque incollare un link YouTube per ogni brano, da Azioni ⋯." |
+| Chiave non valida (400/403 non quota) | `.banner` `role="alert"` + link "Vai a Impostazioni"; il lotto si ferma | "La chiave non è valida o non è abilitata per questo sito." |
+| **Quota esaurita** (stima a 0, o 403 `quotaExceeded` durante il lotto) | `.banner` (`role="status"`) sopra il pulsante; Abbina in `aria-disabled` con motivo; "Cerca di nuovo" per brano in `aria-disabled`; tutto il resto (conferma, alternative, link, riproduzione) funziona | Prima del lotto: "Le ricerche di oggi sono esaurite. Tornano disponibili intorno alle 09:00. Riprendi domani da qui: i brani già abbinati restano." Se si ferma a metà: "Quota esaurita dopo 14 brani su 25. Gli altri 11 restano da cercare. Riprendi domani, intorno alle 09:00." |
+| Errore di rete / 5xx | `.banner` `role="alert"` con "Riprova" (testuale, 48 px): rilancia il lotto sui brani rimasti. Il brano in corso resta "mai cercato" | "Non riesco a collegarmi. Ho abbinato 7 brani su 25. Gli altri restano da cercare." |
+| Offline | Come errore di rete, ma il pulsante è `aria-disabled` finché non c'è connessione | "Sei offline. Puoi comunque riprodurre i brani abbinati." |
+| Tutto cercato, restano "da abbinare" | Niente pulsante Abbina | "Ho già cercato tutti i brani. Per quelli rimasti da abbinare apri Azioni ⋯: Cerca di nuovo o Incolla un link." |
+| Tutto abbinato | Solo testo | "Tutti i brani hanno un video." |
+| Da confermare rimasti, niente da cercare | Testo + il filtro iniziale è "Da confermare" | "Restano 8 brani da confermare." |
+
+#### D. Righe di brano
+
+`<li class="row row--match" data-id>`: a sinistra `.row__main` (pulsante, min 64 px), a destra "Azioni ⋯" (`.icon-btn`, 48×48, `aria-expanded`). Il tocco sulla riga è **Riproduci da qui** per Abbinato e Da confermare (la coda contiene solo i brani con video da lì in poi; i "da abbinare" si saltano). Nel "Da abbinare" il tocco **apre il pannello Azioni** (non c'è nulla da riprodurre); `aria-label`: "«Titolo», Artista. Da abbinare, non ancora cercato. Apri le azioni".
+
+Righe interne di `.row__text` (testo a capo con `overflow-wrap: anywhere`, mai solo ellipsis senza nome completo accessibile):
+
+| Riga | Abbinato | Da confermare | Da abbinare |
+|---|---|---|---|
+| Copertina | miniatura del video YouTube 80×45 (`width`/`height` dichiarati, `loading="lazy"`) | idem | quadrato 80×45 `--color-surface-3` con l'icona playlist già esistente (`aria-hidden`), nessuna immagine |
+| `.row__title` (600, 2 righe) | titolo Spotify | titolo Spotify | titolo Spotify |
+| `.row__meta` | "Artista · Album" (1 riga, ellipsis) | idem | idem |
+| `.row__meta` video | "Video: «Titolo video» · Canale" (max 2 righe, `.row__meta--wrap`). Il prefisso "Video:" distingue sempre il titolo YouTube da quello Spotify | idem | assente |
+| Stato | `.row__flag--ok` check "Abbinato" | `.row__flag` alert "Da confermare" | `.row__flag` alert "Da abbinare" + motivo in `.row__meta` |
+| Seconda riga della card (solo Da confermare), `.row__follow` come nelle serie di §8.6, allineata al testo | – | `.button-row` con **"Conferma"** (secondario con icona check, min-width 8,5 rem, `aria-label` "Conferma il video per «Titolo»") | – |
+
+Scelta del designer: **"Conferma" ha un pulsante visibile in riga** (il compito si ripete decine di volte e due tocchi per brano sarebbero troppi), mentre alternative, ricerca e link stanno nel menu Azioni ⋯ come chiesto. Costo: la riga "Da confermare" sale a circa 130 px. Vedi Domande aperte 16.
+
+`aria-label` del tocco su una riga abbinata: "Riproduci da «Titolo», Artista. Video: «Titolo video». Abbinato". Se il brano suona, vale la riga corrente di §8.4 (barra, barrette e "In riproduzione").
+
+**Conferma** (pulsante in riga): lo stato passa a Abbinato, la riga lascia il filtro "Da confermare". Focus sul "Conferma" della riga successiva dello stesso filtro, altrimenti sulla voce del filtro. Annuncio (nessun toast, per non accodarne decine): "«Titolo» abbinato. 7 da confermare".
+
+#### E. Pannello Azioni ⋯ (in linea sotto la riga)
+
+Stesso componente di Cerca: `.row__menu` > `.row__actions` su `--color-surface-2`, un solo pannello aperto per elenco, Escape o secondo tocco su ⋯ lo chiudono con il focus su ⋯, nessun menu a comparsa. Il focus va al primo elemento del pannello. Dentro, nell'ordine DOM:
+
+**Abbinato e Da confermare**
+1. `<p>` "Video abbinato: «Titolo video» · Canale · 3:45" (secondario).
+2. **"Altre versioni"** (`<h3>`, 14 px, 600): "Dalla stessa ricerca. Non usa altre ricerche." Fino a 4 alternative (vedi Domande aperte 17: si salvano 5 risultati per brano). Ogni alternativa è un `<li>` con copertina 80×45, titolo (2 righe), "Canale · durata", e sotto una `.button-row` con **"Ascolta"** (icona play; riproduce subito come il tocco su Cerca, senza scegliere) e **"Usa questo"** (secondario). `aria-label`: "Ascolta «Titolo video»" / "Usa «Titolo video» per «Titolo»". "Usa questo" porta il brano a Abbinato (una scelta esplicita vale conferma), chiude il pannello. Nessuna alternativa salvata (es. brano abbinato con un link): al posto dell'elenco "Nessun'altra versione salvata. Puoi cercare di nuovo o incollare un link."
+3. `.button-row`: **"Cerca di nuovo (1 ricerca)"** e **"Incolla un link"** (entrambi `aria-expanded`, aprono un modulo in linea sotto la riga).
+4. `.button-row`: **"Aggiungi in coda"**, **"Aggiungi a playlist…"** (selettore in linea esistente).
+5. **"Rimuovi dalla playlist"** (`.btn--danger`): immediato, toast "Rimosso «Titolo». [Annulla]" (8 s), focus sulla riga successiva (o sul filtro).
+
+**Da abbinare**
+1. `<p>` con il motivo (tabella degli stati) e, sotto, "Cercato come: «Titolo Artista»" se già cercato.
+2. Se ci sono risultati **scartati perché live** (e nessuno è passato): `<h3>` "Trovati solo video live" con la stessa lista di alternative di sopra, ogni voce con `.row__flag` (warning) "Live" accanto al titolo. "Usa questo" qui porta a Abbinato. Testo guida: "Li ho scartati perché sono live. Se ti va bene uno, sceglilo."
+3. `.button-row`: se mai cercato, **"Cerca ora (1 ricerca)"** (primario del pannello); se già cercato, **"Cerca di nuovo (1 ricerca)"** (secondario); poi **"Incolla un link"**.
+4. **"Rimuovi dalla playlist"** (danger).
+Niente "In coda" né "Aggiungi a playlist…": non c'è nulla da riprodurre.
+
+**Modulo "Cerca"** (in linea, `.panel.panel--raised` dentro il pannello): label visibile "Cosa cercare" `<input type="search" maxlength="100">` precompilato con "Titolo Artista" (modificabile), `.hint` "Usa 1 ricerca. Oggi ne restano 63 (stima).", `.button-row` con "Cerca" (primario) e "Annulla". Il focus va al campo. Esito: il pannello si aggiorna (nuove alternative, stato Da confermare se c'è un risultato adatto), il focus passa al paragrafo di esito (`tabindex="-1"`) che dice "Trovati 4 risultati. Il primo è da confermare." / "Nessun risultato adatto." Se il brano cambia filtro lascia la vista: vedi regola sotto.
+
+**Modulo "Incolla un link"**: stesso modulo di Cerca §6.1.8 (label "Link YouTube", `type="url"`, validazione con `new URL()` e allowlist host, solo video) con "Usa questo link" (primario) e "Annulla". Funziona senza chiave: il titolo si completa quando il video parte. Errore sotto il campo con `aria-invalid`: "Questo non sembra un link a un video YouTube." Esito: stato Abbinato, annuncio "«Titolo» abbinato al link".
+
+**Regola del focus quando una riga cambia stato** (Conferma, Usa questo, link, ricerca che trova un video, Rimuovi): la riga lascia il filtro corrente. Il focus passa al pulsante equivalente della riga successiva nello stesso filtro (la ⋯ se non c'è un "Conferma"), altrimenti alla voce del filtro. Annuncio sempre con la destinazione: "«Titolo»: trovato un video, da confermare. Lo trovi in Da confermare."
+
+#### F. File non valido o formato sconosciuto
+
+Errore in linea sotto il campo (`.field-error`, `role="alert"`, `aria-invalid`), un elenco per file se sono più d'uno. I file validi vanno comunque al riepilogo.
+
+| Caso | Testo |
+|---|---|
+| Non è JSON | "«Playlist2.json»: il file non è leggibile." |
+| JSON ma non delle playlist di Spotify | "«dati.json»: non sembra un file delle playlist di Spotify. Cerca i file che iniziano con «Playlist»." |
+| Backup di myMPlayer | vedi §A |
+| Troppo grande | "«Playlist1.json» supera N MB." (limite: Domande aperte 14) |
+| Nessun brano importabile (solo locali, episodi, playlist vuote) | "Nei file non ci sono brani da importare." + conteggi degli ignorati |
+| Lettura fallita | "Non riesco a leggere «Playlist1.json». Riprova." |
+
+#### G. Focus e annunci (riepilogo)
+
+| Evento | Focus | Annuncio (`.sr-live`, polite salvo dove indicato) |
+|---|---|---|
+| Scelta dei file | "Importa" nel riepilogo | "5 playlist, 412 brani da abbinare. Importa o Annulla" |
+| File non valido | resta sul campo (errore `role="alert"`) | l'alert |
+| Importa | campo file | toast `role="status"` con Annulla |
+| Apro la playlist | `<h2>` | – |
+| Cambio filtro | resta sulla voce | "Da abbinare, 60 brani" |
+| Abbina i prossimi N | resta sullo stesso pulsante ("Ferma") | "Abbinamento avviato, 25 brani"; "10 di 25" ogni 5; esito finale |
+| Ferma | resta sul pulsante | "Fermato dopo 12 brani su 25" |
+| Quota finita nel lotto | resta sul pulsante | `role="status"` del banner |
+| Errore di rete | resta sul pulsante | `role="alert"` del banner |
+| Conferma / Usa questo / link | regola del focus in E | con destinazione e conteggio |
+| Ascolta (alternativa) | resta sul pulsante | "In riproduzione «Titolo video»" |
+| Riproduci tutti / In coda | resta sul pulsante | toast con brani saltati |
+
+#### Regole CSS (per il frontend; nessun colore o token nuovo)
+
+| Classe | Regola |
+|---|---|
+| `.row--match` | come `.row--series` (flex, wrap): `.row__main` `flex:1; min-width:0`; il ⋯ a destra; `.row__follow` (esistente) per "Conferma" |
+| `.row__match-video` | riga "Video: …": `--text-xs`, `--color-text-secondary`, `white-space: normal` (come `.row__meta--wrap`) |
+| `.choice` | radio nativo dentro `<label>` con aspetto di `.tab` (min 48×48, `--color-surface-3` quando selezionato, contorno accento 1 px, testo accento, sottolineatura interna 3 px come la scheda): il segno non è solo colore. Anello di focus sul `<label>` con `:has(input:focus-visible)` (verificare supporto, fallback: `input:focus-visible + span`) |
+| `.alts` / `.alt` | lista dentro `.row__menu`: ogni `.alt` su `--color-surface-2`, filo `--color-border` tra una e l'altra, padding `--space-3`, copertina 80×45 + testo; `.button-row` sotto allineata al testo |
+| `.tabs--count` | le tre voci del filtro: `flex:1 1 0; min-width:0`, contenuto in colonna (nome sopra, numero sotto), altezza `min-height: 48px` non fissa |
+| `.button-row` | **ogni** gruppo di pulsanti della funzione (pannello Abbinamento, `.row__follow`, riga di ogni alternativa, moduli Cerca e link, riepilogo dell'import) usa `.button-row` con `gap: var(--space-3)`, `flex-wrap: wrap`, nessuna larghezza fissa oltre `8,5rem` e `max-width: 100%` (regola di §8.6). Il pulsante primario di "Abbinamento" e "Importa" possono occupare tutta la larghezza sotto i 360 px |
+
+Contrasti: nessuna coppia nuova; valori di §8.3. Sul pannello Azioni (`--color-surface-2`): testo 14,09, secondario 7,24, warning 10,76, success 9,75, accento 7,43, contorno pulsanti 4,10. Pulsante pieno con anello interno scuro come da decisione sul focus.
+
+Verifica richiesta al frontend: screenshot a 360 e 320 px (e testo Android al 200%) di: elenco con playlist importata, dettaglio con le tre voci del filtro, riga Da confermare, pannello ⋯ con alternative, lotto in corso, banner di quota.
 
 ## 7. Stati completi
 
@@ -631,6 +819,16 @@ Contrasti dei nuovi accostamenti (valori già calcolati in §8.3): `.row__count`
 6. **Gradino fondo → card (1,09).** Se sul telefono la card si distingue poco, passare a `#191C20`. Decidi dopo averla vista.
 
 7–12. **Podcast seguiti: risolte dall'utente** e riportate in §6.4 e §8.6 (toggle "Segui"/"Segui già" confermato; ordine episodi dal più recente con scaricamento fino a 500; azioni "tutti" solo su In corso e Da ascoltare; pulsante "Aggiorna" con cache 6 ore; "Svuota cache" non tocca i seguiti; Seguiti in ordine alfabetico).
+13. **Import da Spotify: file di esempio.** Il formato del file (`Playlist1.json`: playlist con nome e brani con titolo, artista, album; brani locali ed episodi in campi separati) è descritto a memoria, non verificato. Serve un file reale (anche con pochi brani e nomi cambiati) per la validazione e per i messaggi di errore.
+14. **Limiti dell'app.** Oggi 200 brani per playlist, 50 playlist, 1 MB per file. Una playlist Spotify può avere più di 200 brani e un file Playlist1.json più di 1 MB. Opzioni: (a) tenere i limiti e dire quanti brani restano fuori (default del brief); (b) alzarli per le playlist importate; (c) dividere in "Nome (parte 2)". **Consiglio (b) con un tetto più alto**, ma è una decisione sui dati: la prende l'utente.
+15. **Export e backup dei brani non abbinati.** Il JSON dell'app ha solo ID video da 11 caratteri: esportando una playlist con brani "da abbinare" quei brani andrebbero persi. Opzioni: (a) esportarli con titolo e artista e accettarli in import (cambia lo schema, passa dal security-reviewer); (b) esportare solo quelli con video e dirlo nel toast. **Consiglio (a).**
+16. **"Conferma" visibile in riga.** L'utente ha chiesto conferma e alternative nel menu Azioni ⋯. Ho aggiunto un pulsante "Conferma" in riga per i soli "Da confermare" (un tocco invece di due, sulla cosa che si ripete di più). Se preferisci tutto nel ⋯, si toglie `.row__follow` e "Conferma" va in cima al pannello.
+17. **Quanti risultati salvare per brano.** Per le alternative senza nuove ricerche servono i risultati salvati: ho assunto **5 per brano** (ID, titolo, canale, durata, se scartato come live) per non gonfiare `localStorage` con centinaia di brani. Il frontend verifica la dimensione reale.
+18. **"Cerca di nuovo" con testo modificabile.** Ho previsto il campo precompilato con "Titolo Artista", così la stessa ricerca non si ripete identica. Costa un tocco in più; se vuoi la ricerca immediata, il campo si toglie.
+19. **Playlist vuote e brani duplicati.** Assunto: le playlist vuote non si importano (sono contate nel riepilogo); i brani ripetuti nella stessa playlist si importano entrambi.
+20. **Annulla dell'import.** Assunto: Annulla del riepilogo (prima) più Annulla nel toast dopo "Importa" (8 s), come per l'import esistente. Il frontend segue il comportamento già in codice.
+
+Suggerimento separato (non incluso): mostrare sempre in un `<details>` chiuso i risultati scartati perché live, anche quando altri risultati sono passati.
 Cosa posso fare già senza risposte: tutto, con i default sopra dichiarati.
 
 ## 13. Non verificato
@@ -644,6 +842,8 @@ Cosa posso fare già senza risposte: tutto, con i default sopra dichiarati.
 - Contatori di quota: stima locale; la regola "100 ricerche al giorno" dipende dalla pagina di quota consultata e può cambiare.
 - Fase 3 (playlist, import/export, Ascoltati): specificata solo a parole, mai disegnata.
 - Podcast seguiti (§6.4): mockup statico visto solo come immagine di Chrome headless con finestra più larga di 360 px (ritagliata a 360): nessun controllo reale di overflow orizzontale a 360 e 320 px, nessun screenshot a 768/1280/1920 (Playwright non disponibile, non installato). Il testo lungo di un titolo seguito, la riga serie da circa 124 px e il comportamento con testo di Android al 200% vanno provati su telefono. Il mockup non mostra l'espansione di "Azioni ⋯", il terzo gruppo "Ascoltati" a interruttore attivo e la posizione reale del toast (statico, in linea).
+
+- Import da Spotify (§6.6): nessun mockup né screenshot (scelta dell'utente). Non verificati: formato reale del file Spotify; passaggi per ottenerlo (testo del `<details>`); altezze reali delle righe a 360 e 320 px e con testo al 200% (tre voci del filtro con conteggio, riga Da confermare da circa 130 px); resa di `.choice` e `:has()` su Brave Android; comportamento della ricerca in sequenza a schermo spento o app in background (il lotto potrebbe essere rallentato o sospeso: per questo il testo chiede di tenere lo schermo acceso); accuratezza della stima di quota rispetto a quella di Google; dimensione in `localStorage` di playlist con centinaia di brani e 5 risultati salvati ciascuno. Ogni modifica a lettura file, parsing JSON, query verso l'API e schema di export passa dal `security-reviewer`.
 
 ## 14. Fonti
 

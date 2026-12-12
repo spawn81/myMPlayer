@@ -31,7 +31,7 @@ test('crea, salva e rilegge', () => {
   const created = store.create('Jazz', [{ id: A, title: 't', channel: 'c' }]);
   assert.equal(created.ok, true);
   assert.equal(created.saved, true);
-  assert.equal(box.data.v, 1);
+  assert.equal(box.data.v, 2);
   const again = createPlaylistStore(io, makeId);
   assert.deepEqual(again.get(), store.get());
 });

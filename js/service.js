@@ -116,6 +116,18 @@ export function search(kind, query) {
   return cachedFetch(cache.makeKey(kind, query), (apiKey) => api.searchItems(apiKey, kind, query), 'search');
 }
 
+/**
+ * Una ricerca per abbinare un brano importato: 5 risultati musicali incorporabili, 1 ricerca (100 unità) nel contatore
+ * delle ricerche. Non usa la cache dei risultati di Cerca: l'esito si salva già nella playlist, e un lotto da 50
+ * brani sposterebbe le ricerche dell'utente fuori dalle 40 voci della cache. Lancia ApiError (anche 'no-key' e 'quota',
+ * senza fare richieste, se la chiave manca o la quota stimata è esaurita). Restituisce [{ id, title, channel }].
+ */
+export async function searchForMatch(query) {
+  const apiKey = requireKey();
+  if (loadQuota().exceeded) throw new api.ApiError('quota');
+  const page = await counted('search', () => api.searchItems(apiKey, 'match', query));
+  return page.items;
+}
 export function playlistPage(playlistId, pageToken) {
   const key = `playlist|${playlistId}|${pageToken ?? ''}`;
   return cachedFetch(key, (apiKey) => api.listPlaylistItems(apiKey, playlistId, pageToken), 'other');

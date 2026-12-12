@@ -227,3 +227,96 @@ Comandi eseguiti (solo lettura): `git status --short`, `git diff` sui file indic
 - Un `ApiError` di `loadSeries` (rete, 404, quota) non contiene `key=` né `AIza` in `message`, `String(error)` o nei testi di `podcast-detail`.
 - Controllo statico: nessun `innerHTML` né `insertAdjacent` nei nuovi file `js/ui/*`; `localStorage` solo in `js/storage.js`.
 - `index.html`: la CSP non contiene origini diverse da quelle elencate in questa relazione.
+
+---
+
+# Import da Spotify e abbinamento a YouTube (modifiche non committate, `APP_VERSION` 1.2.0)
+
+## Esito: APPROVATO CON RISERVE
+
+Nessun finding Critico, Alto o Medio. Restano due Bassi (S-SP-01, S-SP-02) e tre Info. Nessuna origine nuova nella CSP, nessun sink DOM, nessun percorso che porti `id: null` o un id non valido a coda, iframe, miniatura o `loadPlaylist`, nessun percorso che porti la chiave in errori o log.
+
+Scope esaminato: `git status` e `git diff` (modificati: `js/api.js`, `js/config.js`, `js/main.js`, `js/playlist-io.js`, `js/playlist-store.js`, `js/playlists.js`, `js/service.js`, `js/ui/library-screen.js`, `messages.js`, `playlist-detail.js`, `playlists-view.js`, `tabs.js`, `css/components.css`, `README.md`) e file non tracciati letti per intero: `js/spotify-import.js`, `js/spotify-match.js`, `js/playlist-match.js`, `js/match-batch.js`, `js/ui/spotify-import-view.js`, `js/ui/playlist-match-detail.js`, `js/ui/match-row.js`, `js/ui/match-messages.js`, `tests/helpers/fake-dom.js`. Letti anche `js/queue.js` (`addItems`, `insertManyAfterCurrent`, `cleanItem`), `js/url.js`, `js/api.js` (`apiUrl`, `getJson`, `parseSearchResponse`), `js/service.js` (`counted`), `index.html` (CSP).
+
+Non verificato:
+- `npm test`: non eseguito (shell limitata a lettura). Ho letto il codice, non i test nuovi (`tests/spotify-import.test.js`, `spotify-match.test.js`, `playlist-match.test.js`, `ui-match.test.js`, `match-messages.test.js`): non confermo che passino né cosa coprano, tranne un controllo con `grep` su chiavi.
+- `js/ui/playlist-manage.js` (estratto da `playlist-detail.js`, spostamento di codice già rivisto) e le regole di `.kiro/steering/*.md` (`stack-web.md`, `team-agenti.md`): le ho viste solo per nome nella cartella. Ho applicato le versioni già in contesto, senza confrontarle riga per riga.
+- Formato reale del file di Spotify: il lettore è scritto «a memoria» (lo dice il commento in testa a `spotify-import.js` e il README). Non ho un file vero. Non cambia la sicurezza, perché ogni campo è riletto con `own()` e ricostruito.
+- Comportamento nel browser (focus, `visibilitychange` con schermo spento, memoria reale del telefono).
+
+Comandi eseguiti (solo lettura): `git status --short`, `git diff` sui file modificati, `git ls-files`, `grep -rn` su `innerHTML|outerHTML|insertAdjacent|document.write|eval(|new Function|srcdoc|console.|https?://|fetch(|window.open|postMessage` in `js/` (nessun sink; gli URL sono solo le costanti già note in `config.js` e `youtube-player.js`), `grep` su `logEvent|.style|localStorage|setTimeout|setInterval` nei file nuovi (nessuna occorrenza: nessun log, nessun timer che riavvii un lotto), `grep` su `fake-dom|tests/` in `index.html`, `js/`, `manifest.webmanifest` (nessun riferimento). Nessun `npm audit`: nessuna dipendenza.
+
+## Verifiche richieste
+
+| Punto | Esito | Evidenza |
+|---|---|---|
+| Parser: dimensione | OK | `parseSpotifyFile` controlla `file.size` (`spotify-import-view.js:118`) e i byte reali (`TextEncoder`) prima di `JSON.parse`; tetto 5 MB (`config.js:80`), 20 file (`config.js:87`). Annidamento profondo: `JSON.parse` lancia, `catch` → `not-json`. |
+| Parser: numero | OK con riserva | Tetti 200 playlist per file, 5.000 elementi per playlist, 500 brani e 50 playlist in `planSpotifyImport`. I tetti di lettura sono molto sopra quelli di salvataggio: S-SP-01. |
+| Prototype pollution | OK | Solo `own()` (`Object.hasOwn`) sui dati del file; oggetti ricostruiti con letterali; nessun merge, `Object.assign` o `for...in` su dati del file. Una chiave `__proto__` nel JSON diventa proprietà propria e non viene letta. |
+| Tipi e normalizzazione | OK | `textField` accetta solo stringhe; `cleanText` (NFC, caratteri invisibili e di controllo, spazi, troncamento senza spezzare le coppie surrogate) con tetti `MAX_SPOTIFY_TEXT`. Titolo vuoto → elemento scartato. `ignored.local/episodes` limitati da `parseIgnored` (intero sicuro 0..1.000.000). |
+| Brani locali, episodi | OK | `isLocalUri` (`spotify:local:`) e `episode`/`localTrack` si contano e non entrano. `trackUri` non è mai usato né aperto. |
+| Query e regex | OK | `buildQuery`/`cleanQuery` passano da `cleanText` e `MAX_QUERY_LENGTH` (100). `REMASTER_DASH`/`REMASTER_BRACKET`: ancorate a fine stringa, alternative disgiunte, gli spazi sono già ridotti a uno (`cleanText`) e il titolo è ≤ 200: costo al più quadratico su 200 caratteri, nessun backtracking esponenziale. `LIVE_WORD`: lookbehind/lookahead a larghezza fissa, lineare. Nessun ReDoS. |
+| Lotto: quota, arresto, cicli | OK con riserva | Un solo `for...of` su `batch` (finito, ≤ 50). Dimensione = `min(scelta, mai cercati, ricerche rimaste)` (`effectiveBatchSize`). `shouldStop` si controlla prima di ogni ricerca (`match-batch.js:22`) ed è vero con Ferma, smontaggio o `document.hidden` (`playlist-match-detail.js:377`). Errori `quota`, `invalid-key`, `no-key`, `network`, `error`, `storage-full` terminano il lotto; nessun `setTimeout`/`setInterval`; "Riprova" è un pulsante (`bannerNode`), mai automatico. `searchForMatch` rifiuta senza richiesta con chiave assente o `exceeded`. Riserva: S-SP-02. |
+| `searchParams`, chiave | OK | `apiUrl` usa `url.searchParams.set` per `q` e `key`; i parametri fissi del tipo `match` (`config.js` `SEARCH_KINDS.match`) seguono `q` e non possono sostituirlo da input. `getJson` ritorna solo `ApiError('network' \| …)` senza URL. `searchForMatch` e `runMatchBatch` non registrano nulla; `statusOf` mappa a un codice; la UI mostra `apiErrorMessage`/testi fissi. |
+| Export v2, import, retrocompatibilità | OK | `buildExport` copia a mano i campi (`exportItem`, `spotifyMetaToPlain`); `parseImport` accetta versioni 1..2 e ricostruisce con `sanitizePlaylist` → `parseItems` → `parseStoredItem`/`parseSpotifyItem`/`parseSpotifyMeta` (whitelist, `own()`, `MATCH_STATES`, `SPOTIFY_UID_PATTERN`, tetto `MATCH_RESULTS` per le alternative, id con `isValidVideoId`, titoli con tetto). `planImport` e `appendPlaylists`/`revalidate` ripetono la pulizia. Una v1 con campi `spotify` è trattata come una v2: innocuo, stessa validazione. Id playlist del file ignorati (nuovi id con `PLAYLIST_ID_LOCAL_PATTERN`). Il file di Spotify nel campo backup dà `spotify-file`, un backup di myMPlayer nel campo Spotify dà `app-backup`. |
+| Id `null` | OK | `parseSpotifyMeta` impone lo stato `da-abbinare` senza id valido e vieta `da-abbinare` con id valido; `parseSpotifyItem` e `update()` (`playlist-match.js`) riscrivono `id` di conseguenza. Verso la coda: ogni uso passa da `playableItems` (`hasVideo` = `isValidVideoId`) o dal menu dei brani non `da-abbinare`; in più `queue.js` (`addItems`, `insertManyAfterCurrent`, `playItem`, `uniqueValid`) scarta id non validi e `cleanItem` copia solo `id/title/channel/kind/unplayable` (il campo `spotify` con le alternative non entra mai nella coda). Miniature: `cover()` e le alternative usano `thumbnailUrl` solo con `hasVideo` o id validati; `reorderRow` la chiama senza `hasVideo` ma vi si arriva solo con tutti i brani abbinati (`allMatched`), e `thumbnailUrl` restituisce comunque `null` per un id non valido. Iframe/`loadPlaylist`: ricevono gli id dalla coda. `ctx.playNow` (alternativa "Ascolta") riceve id già validati da `parseAlternative`. |
+| Sink DOM, link incollato | OK | Tutto il testo (titoli di Spotify, titoli YouTube, `query`, nome del file, messaggi) entra con `el(..., { text })`/`textContent`; attributi solo `aria-*`, `data-*`, `href` costanti o `#/...`. Il link incollato passa da `parseVideoLink` (`new URL`, solo `https:`, host consentiti, id a 11 caratteri) e ne esce solo l'id, validato di nuovo da `useVideoLink`. I selettori con valori dinamici: `CSS.escape` in `focusAfterPaint`; gli altri usano `rowKey`, ristretta a `[\w-]` da `SPOTIFY_UID_PATTERN` o da `isValidVideoId`. Nessun `.style`, `innerHTML`, `insertAdjacent`. |
+| CSP | OK | `index.html:5` non è nel diff. Nuove richieste solo verso `www.googleapis.com` (`connect-src`) e `i.ytimg.com` (`img-src`). Il CSS nuovo non usa `url()`, `@import` né `style=`. Nessuna origine nuova e nessun `unsafe-*`. |
+| `tests/helpers/fake-dom.js` | OK con nota | Non importato da `index.html`, `js/` o dal manifest; assegna i globali solo se qualcuno chiama `installFakeDom()`; non contiene segreti. `npm test` usa `tests/*.test.js`, quindi non lo esegue come test. È un file non ancora tracciato: se lo si committa finisce su Pages come `/tests/helpers/fake-dom.js`, insieme a tutti i test già pubblicati (RR-08). Nessun rischio concreto: S-SP-05. |
+
+## Finding
+
+### S-SP-01 · [BASSA] Il lettore tiene in memoria molti più brani di quanti ne importi  (CWE-770 / OWASP API4)
+- Dove: `js/spotify-import.js:95-110` (`readPlaylist`: `scanned = min(items, 5000)`, ogni brano valido va in `tracks`), `js/spotify-import.js:165-185` (`combineSpotifyFiles`), `js/spotify-import.js:236` (`slice(0, maxItems)` solo alla fine); `js/config.js:87-89` (20 file × 200 playlist × 5.000 elementi), `js/config.js:80` (5 MB per file).
+- Problema: il file è limitato a 5 MB, ma un brano minimo (`{"trackName":"a"}`) occupa meno di 20 byte: un file contiene fino a circa 250.000 brani validi, e 20 file arrivano a oltre 5 milioni di oggetti `{ title, artist, album }` tenuti in `combined` finché l'utente non conferma o annulla. Poi `planSpotifyImport` ne conserva al massimo 50 × 500 = 25.000.
+- Scenario di attacco: l'utente sceglie file ricevuti da altri (per esempio un finto "Playlist1.json"). Un telefono con poca memoria chiude la scheda o rallenta. Nessun dato viene scritto e nessuna chiave esce; l'effetto è un blocco locale che si risolve ricaricando la pagina. Per questo la gravità è Bassa.
+- Fix consigliata: in `readPlaylist` smettere di accumulare a `MAX_IMPORTED_PLAYLIST_ITEMS` brani per playlist e contare gli altri in `overLimit` (esiste già `overLimit` in `planSpotifyImport`, si può spostare lì il calcolo); in `combineSpotifyFiles` smettere di aggiungere playlist oltre `MAX_PLAYLISTS`. Il riepilogo continua a dire quanti brani sono oltre i limiti. Test: un file con 100.000 brani in una playlist produce `tracks.length === 500` e `dropped === 99.500`.
+- Stato: confermato (lettura del codice; consumo reale di memoria non misurato).
+- Impatto UX della fix: nessuno (il riepilogo mostra gli stessi numeri).
+
+### S-SP-02 · [BASSA] Se la playlist sparisce durante un lotto, le ricerche rimaste partono lo stesso e consumano quota  (CWE-754 / OWASP API4)
+- Dove: `js/match-batch.js:30-32` (`save` ritorna `not-found` e il ciclo fa `continue` senza fermarsi), `js/ui/playlist-match-detail.js:377` (`shouldStop` non controlla se la playlist esiste), `js/playlists.js` `getPlaylist`/`js/playlist-match.js:77-80` (`update` usa lo stesso `not-found` per "playlist assente" e "brano assente").
+- Problema: `not-found` vale sia per un brano tolto (caso previsto: salta) sia per una playlist eliminata. Nel secondo caso ogni brano successivo costa comunque una ricerca da 100 unità, poi il risultato è scartato.
+- Scenario di attacco: nessun attaccante. Percorso plausibile: l'utente importa, apre la playlist, avvia un lotto da 50 e, mentre la prima richiesta è in corso, tocca "Annulla" nel toast dell'importazione (`offerUndo`, valido finché lo stato non cambia: la prima ricerca salvata lo invalida, quella in corso no). `undo()` toglie la playlist, la pagina resta montata (`store.subscribe` ridisegna "non trovata") e il lotto fa fino a 49 ricerche inutili: fino a 4.900 unità su 10.000 della quota giornaliera, che serve anche a Cerca.
+- Fix consigliata: in `mountMatchDetail`, `shouldStop: () => state.stop || destroyed || document.hidden || store.find(id) === null`. In alternativa in `runMatchBatch` distinguere `reason: 'playlist-missing'` e terminare. Test: lotto di 3 brani in cui la playlist viene rimossa durante la prima ricerca: una sola chiamata a `search`.
+- Stato: probabile (il percorso del toast Annulla dipende dalla durata del toast e dal tempo di una richiesta; il codice non lo impedisce).
+- Impatto UX della fix: nessuno.
+
+### S-SP-03 · [INFO] `rowKey` di un brano normale può coincidere con l'`uid` di un brano di Spotify  (CWE-1288)
+- Dove: `js/ui/match-row.js:16` (`item.spotify?.uid ?? \`v-${item.id}\``), `js/config.js` `SPOTIFY_UID_PATTERN = /^[\w-]{1,24}$/`.
+- Problema: un `uid` letto da un file di backup può essere `v-` più 11 caratteri, cioè lo stesso testo del `rowKey` di un brano normale della stessa playlist. `ensureUids` rende unici solo gli `uid` tra loro. Due righe avrebbero lo stesso `data-id`/`data-focus` e il focus o il menu aperto andrebbero sull'altra.
+- Scenario di attacco: file di backup costruito apposta. Effetto solo estetico (focus e menu), nessuna escalation.
+- Fix consigliata: dare alle chiavi prefissi diversi (`s-${uid}` e `v-${id}`) oppure far rifiutare a `SPOTIFY_UID_PATTERN` gli `uid` che iniziano con `v-`.
+- Stato: confermato (lettura del codice). Impatto UX: nessuno.
+
+### S-SP-04 · [INFO] Il nome del file scelto non passa da `cleanText` prima di comparire nei messaggi  (CWE-451)
+- Dove: `js/ui/spotify-import-view.js:117` (solo troncamento a 60 caratteri), `js/ui/match-messages.js` `spotifyFileError` (`«${name}»`).
+- Problema: il nome resta com'è, con eventuali caratteri di direzione (U+202E) o invisibili. Va in `textContent`, quindi non c'è XSS: un nome come `Playlist1\u202Etxt.json` può apparire con l'ordine invertito nel messaggio d'errore.
+- Scenario di attacco: file ricevuto da terzi con un nome costruito per sembrare diverso. Danno solo visivo.
+- Fix consigliata: `cleanText(file.name, 60)` (già esportata da `playlists.js`) al posto del troncamento manuale.
+- Stato: confermato. Impatto UX: nessuno.
+
+### S-SP-05 · [INFO] `tests/helpers/fake-dom.js` e gli altri test saranno pubblicati con l'app  (CWE-540)
+- Dove: `tests/helpers/fake-dom.js` (non tracciato); `tests/*.test.js` (già tracciati). Nessun riferimento da `index.html` o `js/`.
+- Problema: Pages pubblica tutto il repository. Il file è un DOM finto in Node, senza segreti e senza effetti se non viene importato. La CSP (`script-src 'self'`) permetterebbe di caricarlo solo da una pagina che lo includa, e non ne esiste una. Lo stesso vale per `docs/` e `prototipo/` (RR-08, S-F3).
+- Scenario di attacco: nessuno oggi. Un futuro `<script>` o `import` verso un file di test lo renderebbe attivo con globali finti.
+- Fix consigliata: nessuna obbligatoria. Opzionale: un test statico che vieti riferimenti a `tests/` da `index.html` e da `js/`, e che `fake-dom.js` non contenga stringhe tipo `AIza`.
+- Stato: confermato. Impatto UX: nessuno.
+
+## Note positive verificate
+- Il campo `spotify` ha un solo punto di ricostruzione (`parseSpotifyMeta`), usato da `localStorage`, import di backup e `update()` dopo ogni modifica: stato e id restano coerenti (`da-abbinare` ⇔ `id` nullo).
+- `useAlternative` accetta solo un id già presente nelle alternative salvate; `useVideoLink` richiede un id valido; `confirmItem` cambia solo `da-confermare`.
+- Un risultato di ricerca copia in `trimAlt` solo `id`, `title`, `channel`, `live` (nessun campo di Google passa oltre) e gli id si deduplicano.
+- Il tetto di 500 brani vale solo per `source: 'spotify'`; la coda resta a 200 (`MAX_QUEUE_LENGTH`) e `addToQueue`/`playAll` dichiarano nel toast i brani saltati.
+- Salvataggio pieno (`storage-full`): `append` e `update` non cambiano lo stato; il lotto si ferma con un banner senza perdere quanto già salvato.
+- Il README (sezione Privacy) dice che a Google/YouTube arrivano titolo e artista: coincide con il codice (`album` non è mai nella query). La query può essere modificata dall'utente prima dell'invio.
+
+## Test di sicurezza consigliati da automatizzare
+- `readPlaylist`: 100.000 elementi validi → al più 500 brani conservati e il resto contato (S-SP-01).
+- `runMatchBatch` con `save` che restituisce `not-found` perché la playlist non esiste (`shouldStop` vero): una sola chiamata a `search` (S-SP-02).
+- `parseImport`/`restorePlaylists` con `uid` `v-AAAAAAAAAAA` e `__proto__`, `constructor` come chiavi di `spotify`: nessun errore, `rowKey` uniche (S-SP-03).
+- `parseSpotifyFile` con `__proto__` come chiave di playlist, di elemento e di `track`; con `trackName` numerico, array o oggetto; con 5 MB + 1 byte: scartati senza eccezioni.
+- `queryTitle`/`isLiveTitle` con 200 ripetizioni di `" - 2011 "`, `" remaster "` e `"live"`: terminano in meno di 50 ms.
+- `searchForMatch` con `fetch` che rifiuta con un `Error` il cui messaggio contiene `key=AIza…`: `ApiError('network')`, e `String(error)` senza `key=`.
+- Controllo statico: `index.html` e `js/` non fanno riferimento a `tests/`; la CSP resta senza origini oltre a `www.youtube.com`, `www.googleapis.com`, `i.ytimg.com`.
+- Nessun percorso passa `id: null` o un id non valido a `ctx.playAll`, `ctx.addToQueue`, `ctx.playNow`, `thumbnailUrl` (test con una playlist importata solo di brani `da-abbinare`: "Riproduci tutti" non chiama il player).

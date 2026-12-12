@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.1.3';
+export const APP_VERSION = '1.2.0';
 
 export const STORAGE_KEYS = Object.freeze({
   apiKey: 'myMPlayer.apiKey',
@@ -60,27 +60,48 @@ export const MAX_PAGE_TOKEN_LENGTH = 256;
 // Limite prudente: l'IFrame API non documenta un massimo per loadPlaylist con un array di ID.
 export const MAX_QUEUE_LENGTH = 200;
 export const QUEUE_STORAGE_VERSION = 1;
-export const PLAYLIST_STORAGE_VERSION = 1;
+// Versione 2: i brani importati da Spotify possono non avere ancora un video (campo `spotify`). La 1 si legge ancora.
+export const PLAYLIST_STORAGE_VERSION = 2;
+export const PLAYLIST_STORAGE_MIN_VERSION = 1;
 export const MAX_PLAYLISTS = 50;
 // Un brano di una playlist deve poter entrare in coda: il limite non supera quello della coda.
 export const MAX_PLAYLIST_ITEMS = MAX_QUEUE_LENGTH;
+// Le playlist importate da Spotify (campo `source`) possono arrivare a 500 brani; la coda resta a MAX_QUEUE_LENGTH.
+export const MAX_IMPORTED_PLAYLIST_ITEMS = 500;
+export const SPOTIFY_SOURCE = 'spotify';
 export const MAX_PLAYLIST_NAME_LENGTH = 60;
 export const PLAYLIST_ID_LOCAL_PATTERN = /^[\w-]{1,40}$/;
 export const EXPORT_APP_NAME = 'myMPlayer';
-export const EXPORT_FORMAT_VERSION = 1;
+// Versione 2: brani non abbinati e alternative (campo `spotify`), origine e conteggio degli ignorati. L'import accetta 1 e 2.
+export const EXPORT_FORMAT_VERSION = 2;
 export const EXPORT_FILE_PREFIX = 'myMPlayer-playlist';
 export const EPISODE_KIND = 'episode';
-export const MAX_IMPORT_BYTES = 1024 * 1024;
+// Vale per i backup di myMPlayer e per ogni file di Spotify.
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export const EXPORT_URL_REVOKE_MS = 30000;
 export const EXPORT_BLOB_TYPE = 'application/json;charset=utf-8';
 export const DEFAULT_DOWNLOAD_NAME = 'myMPlayer-export.json';
 export const MAX_DOWNLOAD_NAME_LENGTH = 100;
 export const MAX_QUERY_LENGTH = 100;
+// Import da Spotify: limiti del lettore (dati non fidati).
+export const MAX_SPOTIFY_FILES = 20;
+export const MAX_SPOTIFY_PLAYLISTS_PER_FILE = 200;
+export const MAX_SPOTIFY_ITEMS_PER_PLAYLIST = 5000;
+export const MAX_SPOTIFY_TEXT = Object.freeze({ title: 200, artist: 100, album: 100, name: 200 });
+// Abbinamento: risultati salvati per brano, taglie dei lotti e lunghezze dei testi salvati.
+export const MATCH_RESULTS = 5;
+export const MATCH_BATCH_SIZES = Object.freeze([10, 25, 50]);
+export const MATCH_ALT_TEXT = 100;
+export const MATCH_STATES = Object.freeze(['da-abbinare', 'da-confermare', 'abbinato']);
+export const SPOTIFY_UID_PATTERN = /^[\w-]{1,24}$/;
+export const MAX_IGNORED_COUNT = 1000000;
 
 export const SEARCH_KINDS = Object.freeze({
   music: Object.freeze({ label: 'Musica', params: { type: 'video', videoCategoryId: MUSIC_CATEGORY_ID, videoEmbeddable: 'true' } }),
   episodes: Object.freeze({ label: 'Episodi', params: { type: 'video', videoDuration: 'long', videoEmbeddable: 'true' } }),
   series: Object.freeze({ label: 'Serie', params: { type: 'playlist' } }),
+  // Abbinamento dei brani importati: pochi risultati, solo musica incorporabile (1 ricerca = 100 unità, come le altre).
+  match: Object.freeze({ label: 'Abbinamento', maxResults: MATCH_RESULTS, params: { type: 'video', videoCategoryId: MUSIC_CATEGORY_ID, videoEmbeddable: 'true' } }),
 });
 export const PODCAST_LABEL = 'Podcast';
 
